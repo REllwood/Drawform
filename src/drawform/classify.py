@@ -129,8 +129,9 @@ def _class_candidates(shape: Shape) -> tuple[list[_Candidate], Optional[str], se
     other_kinds = {p.kind for p, _ in matches if p.kind != "scope.cloud"}
     for phrase, pos in matches:
         # A cloud word inside an icon name ("AWS" in "ArchAWSLambdaAWS2024")
-        # is a cloud hint, not a cloud boundary shape.
-        if phrase.kind == "scope.cloud" and other_kinds:
+        # is a cloud hint, not a cloud boundary shape. Only a phrase such as
+        # "AWS Cloud" or "Google Cloud" makes the shape a cloud boundary.
+        if phrase.kind == "scope.cloud" and (other_kinds or len(phrase.words) < 2):
             continue
         cloud = phrase.cloud
         if cloud is None and len(clouds) == 1:

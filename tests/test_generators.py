@@ -28,6 +28,7 @@ CASES = {
     "aws-implicit": FIXTURES / "aws-implicit.json",
     "gcp-implicit": FIXTURES / "gcp-implicit.json",
     "azure-implicit": FIXTURES / "azure-implicit.json",
+    "aws-lucid-export": FIXTURES / "lucid-export" / "shop-orders.json",
 }
 
 
@@ -62,7 +63,7 @@ class GoldenTests(unittest.TestCase):
         self.check("azure-claims")
 
     def test_coverage_diagrams(self):
-        for name in ("aws-coverage", "gcp-coverage", "azure-coverage", "aws-implicit", "gcp-implicit", "azure-implicit"):
+        for name in ("aws-coverage", "gcp-coverage", "azure-coverage", "aws-implicit", "gcp-implicit", "azure-implicit", "aws-lucid-export"):
             with self.subTest(name=name):
                 self.check(name)
 

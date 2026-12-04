@@ -1,0 +1,260 @@
+{
+  "id": "00000000-0000-4000-8000-0000000000aa",
+  "title": "Shop orders",
+  "product": "lucidchart",
+  "pages": [
+    {
+      "id": "0_0",
+      "title": "Page 1",
+      "index": 0,
+      "items": {
+        "shapes": [
+          {
+            "id": "SyASDrRCPCT3",
+            "class": "VirtualPrivateCloudVPCAWS2024",
+            "textAreas": [
+              {
+                "label": "Title",
+                "text": "Virtual private cloud (VPC)"
+              }
+            ],
+            "customData": [],
+            "linkedData": [],
+            "contains": {
+              "shapes": [
+                "OzAS5Kn3u9PV",
+                "UzASl.-0EqFg",
+                "ZzASquGLXSaY",
+                "nzASip0mRXfR",
+                "yzAS8a-2n7JE"
+              ],
+              "lines": [
+                "kEASAyrWo-~2",
+                "nCAS~.nT47HV"
+              ],
+              "groups": []
+            }
+          },
+          {
+            "id": "nzASip0mRXfR",
+            "class": "PublicSubnetAWS2024",
+            "textAreas": [
+              {
+                "label": "Title",
+                "text": "Public subnet"
+              }
+            ],
+            "customData": [],
+            "linkedData": [],
+            "contains": {
+              "shapes": [
+                "OzAS5Kn3u9PV"
+              ],
+              "lines": [],
+              "groups": []
+            }
+          },
+          {
+            "id": "yzAS8a-2n7JE",
+            "class": "PrivateSubnetAWS2024",
+            "textAreas": [
+              {
+                "label": "Title",
+                "text": "Private subnet"
+              }
+            ],
+            "customData": [],
+            "linkedData": [],
+            "contains": {
+              "shapes": [
+                "UzASl.-0EqFg",
+                "ZzASquGLXSaY"
+              ],
+              "lines": [
+                "kEASAyrWo-~2"
+              ],
+              "groups": []
+            }
+          },
+          {
+            "id": "OzAS5Kn3u9PV",
+            "class": "ResElasticLoadBalancingApplicationLoadBalancerAWS2024",
+            "textAreas": [
+              {
+                "label": "Title",
+                "text": "Application Load Balancer"
+              }
+            ],
+            "customData": [],
+            "linkedData": []
+          },
+          {
+            "id": "UzASl.-0EqFg",
+            "class": "ArchAmazonEC2AWS2024",
+            "textAreas": [
+              {
+                "label": "Title",
+                "text": "Amazon EC2"
+              }
+            ],
+            "customData": [],
+            "linkedData": []
+          },
+          {
+            "id": "ZzASquGLXSaY",
+            "class": "ArchAmazonRDSAWS2024",
+            "textAreas": [
+              {
+                "label": "Title",
+                "text": "Amazon RDS"
+              }
+            ],
+            "customData": [],
+            "linkedData": []
+          },
+          {
+            "id": "-zASNSIFzIHC",
+            "class": "ArchAmazonSimpleQueueServiceAWS2024",
+            "textAreas": [
+              {
+                "label": "Title",
+                "text": "Amazon Simple Queue Service (Amazon SQS)"
+              }
+            ],
+            "customData": [],
+            "linkedData": []
+          },
+          {
+            "id": "bAASUfa7LZM2",
+            "class": "ArchAWSLambdaAWS2024",
+            "textAreas": [
+              {
+                "label": "Title",
+                "text": "AWS Lambda"
+              }
+            ],
+            "customData": [],
+            "linkedData": []
+          },
+          {
+            "id": "lAASXRcSGS96",
+            "class": "ArchAmazonSimpleStorageServiceAWS2024",
+            "textAreas": [
+              {
+                "label": "Title",
+                "text": "Amazon Simple Storage Service (Amazon S3)"
+              }
+            ],
+            "customData": [],
+            "linkedData": []
+          },
+          {
+            "id": "vAASTecvePEB",
+            "class": "ResUsers48LightAWS2024",
+            "textAreas": [
+              {
+                "label": "Title",
+                "text": "Users"
+              }
+            ],
+            "customData": [],
+            "linkedData": []
+          }
+        ],
+        "lines": [
+          {
+            "id": "ZBASpbUHR6h3",
+            "endpoint1": {
+              "style": "None",
+              "connectedTo": "vAASTecvePEB"
+            },
+            "endpoint2": {
+              "style": "Arrow",
+              "connectedTo": "OzAS5Kn3u9PV"
+            },
+            "textAreas": [],
+            "customData": [],
+            "linkedData": []
+          },
+          {
+            "id": "nCAS~.nT47HV",
+            "endpoint1": {
+              "style": "None",
+              "connectedTo": "OzAS5Kn3u9PV"
+            },
+            "endpoint2": {
+              "style": "Arrow",
+              "connectedTo": "UzASl.-0EqFg"
+            },
+            "textAreas": [],
+            "customData": [],
+            "linkedData": []
+          },
+          {
+            "id": "RCAS9L5blqoK",
+            "endpoint1": {
+              "style": "None",
+              "connectedTo": "UzASl.-0EqFg"
+            },
+            "endpoint2": {
+              "style": "Arrow",
+              "connectedTo": "-zASNSIFzIHC"
+            },
+            "textAreas": [],
+            "customData": [],
+            "linkedData": []
+          },
+          {
+            "id": "-CASrLnU2v4E",
+            "endpoint1": {
+              "style": "None",
+              "connectedTo": "-zASNSIFzIHC"
+            },
+            "endpoint2": {
+              "style": "Arrow",
+              "connectedTo": "bAASUfa7LZM2"
+            },
+            "textAreas": [],
+            "customData": [],
+            "linkedData": []
+          },
+          {
+            "id": "lDASe-TE8-yc",
+            "endpoint1": {
+              "style": "None",
+              "connectedTo": "bAASUfa7LZM2"
+            },
+            "endpoint2": {
+              "style": "Arrow",
+              "connectedTo": "lAASXRcSGS96"
+            },
+            "textAreas": [],
+            "customData": [],
+            "linkedData": []
+          },
+          {
+            "id": "kEASAyrWo-~2",
+            "endpoint1": {
+              "style": "None",
+              "connectedTo": "ZzASquGLXSaY"
+            },
+            "endpoint2": {
+              "style": "Arrow",
+              "connectedTo": "UzASl.-0EqFg"
+            },
+            "textAreas": [],
+            "customData": [],
+            "linkedData": []
+          }
+        ],
+        "groups": [],
+        "layers": []
+      },
+      "customData": [],
+      "linkedData": []
+    }
+  ],
+  "data": {
+    "collections": []
+  }
+}

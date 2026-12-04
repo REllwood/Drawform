@@ -1,0 +1,19 @@
+Id,Name,Shape Library,Page ID,Contained By,Group,Line Source,Line Destination,Source Arrow,Destination Arrow,Status,Text Area 1,Comments,Notes,Shape ID
+1,Document,,,,,,,,,Draft,Shop orders,,,00000000-0000-4000-8000-0000000000aa
+2,Page,,,,,,,,,,Page 1,,,0_0
+3,Virtual private cloud (VPC),AWS,2,,,,,,,,Virtual private cloud (VPC),,,SyASDrRCPCT3
+4,Public subnet,AWS,2,3,,,,,,,Public subnet,,,nzASip0mRXfR
+5,Private subnet,AWS,2,3,,,,,,,Private subnet,,,yzAS8a-2n7JE
+6,Application Load Balancer,AWS,2,3|4,,,,,,,Application Load Balancer,,,OzAS5Kn3u9PV
+7,Amazon EC2,AWS,2,3|5,,,,,,,Amazon EC2,,,UzASl.-0EqFg
+8,Amazon RDS,AWS,2,3|5,,,,,,,Amazon RDS,,,ZzASquGLXSaY
+9,Amazon Simple Queue Service (Amazon SQS),AWS,2,,,,,,,,Amazon Simple Queue Service (Amazon SQS),,,​-zASNSIFzIHC
+10,AWS Lambda,AWS,2,,,,,,,,AWS Lambda,,,bAASUfa7LZM2
+11,Amazon Simple Storage Service (Amazon S3),AWS,2,,,,,,,,Amazon Simple Storage Service (Amazon S3),,,lAASXRcSGS96
+12,Users,AWS,2,,,,,,,,Users,,,vAASTecvePEB
+13,Line,,2,,,12,6,None,Arrow,,,,,ZBASpbUHR6h3
+14,Line,,2,,,6,7,None,Arrow,,,,,nCAS~.nT47HV
+15,Line,,2,,,7,9,None,Arrow,,,,,RCAS9L5blqoK
+16,Line,,2,,,9,10,None,Arrow,,,,,​-CASrLnU2v4E
+17,Line,,2,,,10,11,None,Arrow,,,,,lDASe-TE8-yc
+18,Line,,2,,,8,7,None,Arrow,,,,,kEASAyrWo-~2

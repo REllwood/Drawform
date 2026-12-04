@@ -292,6 +292,11 @@ def _repair(words: list[str]) -> list[str]:
         if w in vocab or w.isdigit() or len(w) < 5:
             out.append(w)
             continue
+        # A size or variant number glued to a word: "Users48" -> "users", "48".
+        m = re.match(r"^([a-z]{3,})(\d+)$", w)
+        if m and m.group(1) in vocab:
+            out.extend([m.group(1), m.group(2)])
+            continue
         split = None
         for i in range(2, len(w) - 1):
             if w[:i] in vocab and w[i:] in vocab:
