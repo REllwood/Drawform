@@ -1,0 +1,49 @@
+variable "subscription_id" {
+  description = "Azure subscription ID. Leave null to use ARM_SUBSCRIPTION_ID or the Azure CLI default."
+  type        = string
+  default     = null
+}
+
+variable "location" {
+  description = "Azure region to deploy into."
+  type        = string
+  default     = "uksouth"
+}
+
+variable "name_prefix" {
+  description = "Prefix for resource names."
+  type        = string
+  default     = "claims-portal"
+
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9-]{1,20}$", var.name_prefix))
+    error_message = "Use 2 to 21 lowercase letters, digits or hyphens, starting with a letter."
+  }
+}
+
+variable "tags" {
+  description = "Tags added to every resource."
+  type        = map(string)
+  default     = {}
+}
+
+variable "db_admin_object_id" {
+  description = "Object ID of the Entra ID user, group or service principal that administers the databases."
+  type        = string
+}
+
+variable "db_admin_name" {
+  description = "Display name (or UPN) of that database administrator."
+  type        = string
+}
+
+variable "db_admin_type" {
+  description = "Type of the database administrator: User, Group or ServicePrincipal."
+  type        = string
+  default     = "User"
+}
+
+variable "ssh_public_key" {
+  description = "SSH public key for the admin user on Linux virtual machines."
+  type        = string
+}

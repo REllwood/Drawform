@@ -1,0 +1,62 @@
+{
+  "id": "5d1c3a52-8f2e-4c7a-9a0b-1f2e3d4c5b6a",
+  "title": "Orders API",
+  "product": "lucidchart",
+  "pages": [
+    {
+      "id": "p1",
+      "title": "Production",
+      "index": 0,
+      "customData": [],
+      "linkedData": [],
+      "items": {
+        "shapes": [
+          {"id": "gcloud", "class": "GCP2021GoogleCloudLogoContainer", "textAreas": [{"label": "Text", "text": "Google Cloud"}], "customData": [], "linkedData": [],
+           "contains": {"shapes": ["region"], "lines": [], "groups": []}},
+          {"id": "region", "class": "GCP2021ContainerRegion", "textAreas": [{"label": "Text", "text": "europe-west2"}], "customData": [], "linkedData": [],
+           "contains": {"shapes": ["vpc", "db", "events", "mailer", "receipts", "web", "secret", "sessions", "images", "lb", "cdn"], "lines": [], "groups": []}},
+          {"id": "vpc", "class": "RoundedRectangleContainerBlock", "textAreas": [{"label": "Text", "text": "VPC network"}], "customData": [], "linkedData": [],
+           "contains": {"shapes": ["subnet", "nat"], "lines": [], "groups": []}},
+          {"id": "subnet", "class": "GCP2021ContainerSubNetwork", "textAreas": [{"label": "Text", "text": "app-subnet"}], "customData": [{"key": "cidr", "value": "10.10.0.0/24"}], "linkedData": [],
+           "contains": {"shapes": ["api", "cache", "worker"], "lines": [], "groups": []}},
+          {"id": "api", "class": "GCP2021CloudRunIcon", "textAreas": [{"label": "Text", "text": "Orders API"}], "customData": [{"key": "image", "value": "europe-west2-docker.pkg.dev/acme/images/orders:1.0.0"}], "linkedData": []},
+          {"id": "worker", "class": "GCP2021ComputeEngineIcon", "textAreas": [{"label": "Text", "text": "Batch worker"}], "customData": [{"key": "instance_type", "value": "e2-medium"}], "linkedData": []},
+          {"id": "cache", "class": "GCP2021MemorystoreIcon", "textAreas": [{"label": "Text", "text": "Cache"}], "customData": [], "linkedData": []},
+          {"id": "nat", "class": "GCP2021CloudNATIcon", "textAreas": [{"label": "Text", "text": "Cloud NAT"}], "customData": [], "linkedData": []},
+          {"id": "db", "class": "GCP2021CloudSQLIcon", "textAreas": [{"label": "Text", "text": "Orders DB"}, {"label": "Text1", "text": "PostgreSQL"}], "customData": [{"key": "multi_az", "value": "true"}], "linkedData": []},
+          {"id": "events", "class": "GCP2021PubsubIcon", "textAreas": [{"label": "Text", "text": "Order events"}], "customData": [], "linkedData": []},
+          {"id": "mailer", "class": "GCP2021CloudFunctionsIcon", "textAreas": [{"label": "Text", "text": "Receipt mailer"}], "customData": [], "linkedData": []},
+          {"id": "receipts", "class": "GCP2021CloudStorageIcon", "textAreas": [{"label": "Text", "text": "Receipts"}], "customData": [], "linkedData": []},
+          {"id": "web", "class": "GCP2021CloudStorageIcon", "textAreas": [{"label": "Text", "text": "Web assets"}], "customData": [], "linkedData": []},
+          {"id": "secret", "class": "GCP2021SecretManagerIcon", "textAreas": [{"label": "Text", "text": "Stripe key"}], "customData": [], "linkedData": []},
+          {"id": "sessions", "class": "GCP2021FirestoreIcon", "textAreas": [{"label": "Text", "text": "Sessions"}], "customData": [], "linkedData": []},
+          {"id": "images", "class": "GCP2021ArtifactRegistryIcon", "textAreas": [{"label": "Text", "text": "Images"}], "customData": [], "linkedData": []},
+          {"id": "lb", "class": "GCP2021CloudLoadBalancingIcon", "textAreas": [{"label": "Text", "text": "Public LB"}], "customData": [], "linkedData": []},
+          {"id": "cdn", "class": "GCP2021CloudCDNIcon", "textAreas": [{"label": "Text", "text": "Static CDN"}], "customData": [], "linkedData": []},
+          {"id": "dns", "class": "GCP2021CloudDNSIcon", "textAreas": [{"label": "Text", "text": "orders.example.com"}], "customData": [], "linkedData": []},
+          {"id": "users", "class": "DefaultSquareBlock", "textAreas": [{"label": "Text", "text": "Users"}], "customData": [], "linkedData": []}
+        ],
+        "lines": [
+          {"id": "l1", "endpoint1": {"style": "None", "connectedTo": "users"}, "endpoint2": {"style": "Arrow", "connectedTo": "dns"}, "textAreas": [], "customData": [], "linkedData": []},
+          {"id": "l2", "endpoint1": {"style": "None", "connectedTo": "dns"}, "endpoint2": {"style": "Arrow", "connectedTo": "lb"}, "textAreas": [], "customData": [], "linkedData": []},
+          {"id": "l3", "endpoint1": {"style": "None", "connectedTo": "dns"}, "endpoint2": {"style": "Arrow", "connectedTo": "cdn"}, "textAreas": [{"label": "t0", "text": "static.orders.example.com"}], "customData": [], "linkedData": []},
+          {"id": "l4", "endpoint1": {"style": "None", "connectedTo": "lb"}, "endpoint2": {"style": "Arrow", "connectedTo": "api"}, "textAreas": [], "customData": [], "linkedData": []},
+          {"id": "l5", "endpoint1": {"style": "None", "connectedTo": "cdn"}, "endpoint2": {"style": "Arrow", "connectedTo": "web"}, "textAreas": [], "customData": [], "linkedData": []},
+          {"id": "l6", "endpoint1": {"style": "None", "connectedTo": "api"}, "endpoint2": {"style": "Arrow", "connectedTo": "db"}, "textAreas": [], "customData": [], "linkedData": []},
+          {"id": "l7", "endpoint1": {"style": "None", "connectedTo": "api"}, "endpoint2": {"style": "Arrow", "connectedTo": "cache"}, "textAreas": [], "customData": [], "linkedData": []},
+          {"id": "l8", "endpoint1": {"style": "None", "connectedTo": "api"}, "endpoint2": {"style": "Arrow", "connectedTo": "events"}, "textAreas": [{"label": "t0", "text": "publish"}], "customData": [], "linkedData": []},
+          {"id": "l9", "endpoint1": {"style": "None", "connectedTo": "events"}, "endpoint2": {"style": "Arrow", "connectedTo": "mailer"}, "textAreas": [], "customData": [], "linkedData": []},
+          {"id": "l10", "endpoint1": {"style": "None", "connectedTo": "mailer"}, "endpoint2": {"style": "Arrow", "connectedTo": "receipts"}, "textAreas": [{"label": "t0", "text": "writes PDFs"}], "customData": [], "linkedData": []},
+          {"id": "l11", "endpoint1": {"style": "None", "connectedTo": "api"}, "endpoint2": {"style": "Arrow", "connectedTo": "secret"}, "textAreas": [{"label": "t0", "text": "reads"}], "customData": [], "linkedData": []},
+          {"id": "l12", "endpoint1": {"style": "None", "connectedTo": "api"}, "endpoint2": {"style": "Arrow", "connectedTo": "sessions"}, "textAreas": [], "customData": [], "linkedData": []},
+          {"id": "l13", "endpoint1": {"style": "Arrow", "connectedTo": "api"}, "endpoint2": {"style": "None", "connectedTo": "images"}, "textAreas": [], "customData": [], "linkedData": []},
+          {"id": "l14", "endpoint1": {"style": "None", "connectedTo": "worker"}, "endpoint2": {"style": "Arrow", "connectedTo": "db"}, "textAreas": [], "customData": [], "linkedData": []},
+          {"id": "l15", "endpoint1": {"style": "None", "connectedTo": "worker"}, "endpoint2": {"style": "Arrow", "connectedTo": "nat"}, "textAreas": [], "customData": [], "linkedData": []}
+        ],
+        "groups": [],
+        "layers": []
+      }
+    }
+  ],
+  "data": {"collections": []}
+}

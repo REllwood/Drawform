@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "title": "Claims portal",
+  "pages": [
+    {
+      "id": "page1",
+      "title": "Production",
+      "customData": [{"key": "cloud", "value": "azure"}],
+      "shapes": [
+        {"id": "rg", "type": "namedContainer", "className": "ResourceGroupContainerAzure2024", "boundingBox": {"x": 0, "y": 0, "w": 2400, "h": 1600}, "text": "claims-prod"},
+        {"id": "region", "type": "rectangleContainer", "boundingBox": {"x": 20, "y": 40, "w": 2360, "h": 1540}, "text": "Region: uksouth"},
+        {"id": "vnet", "type": "namedContainer", "className": "VirtualNetworkContainerAzure2024", "boundingBox": {"x": 60, "y": 80, "w": 1400, "h": 900}, "text": "claims-vnet 10.20.0.0/16"},
+        {"id": "appsub", "type": "namedContainer", "className": "SubnetContainerAzure2024", "boundingBox": {"x": 100, "y": 140, "w": 500, "h": 350}, "text": "app-subnet"},
+        {"id": "datasub", "type": "namedContainer", "className": "SubnetContainerAzure2024", "boundingBox": {"x": 100, "y": 550, "w": 500, "h": 300}, "text": "data-subnet"},
+        {"id": "vmsub", "type": "namedContainer", "className": "SubnetWithNsgContainerAzure2024", "boundingBox": {"x": 650, "y": 140, "w": 500, "h": 350}, "text": "vm-subnet"},
+        {"id": "agw", "type": "namedShape", "className": "ApplicationGatewaysAzure2024", "boundingBox": {"x": 1250, "y": 140, "w": 80, "h": 80}, "text": "App gateway"},
+        {"id": "api", "type": "namedShape", "className": "ContainerAppsAzure2024", "boundingBox": {"x": 200, "y": 250, "w": 80, "h": 80}, "text": "Claims API"},
+        {"id": "db", "type": "namedShape", "className": "AzureDatabasePostgreSQLServerAzure2024", "boundingBox": {"x": 200, "y": 650, "w": 80, "h": 80}, "text": "Claims DB"},
+        {"id": "vm", "type": "namedShape", "className": "VirtualMachineAzure2024", "boundingBox": {"x": 800, "y": 250, "w": 80, "h": 80}, "text": "Document converter", "customData": [{"key": "size", "value": "Standard_D2s_v5"}]},
+        {"id": "fn", "type": "namedShape", "className": "FunctionAppsAzure2024", "boundingBox": {"x": 1600, "y": 300, "w": 80, "h": 80}, "text": "Claim processor"},
+        {"id": "queue", "type": "namedShape", "className": "AzureServiceBusAzure2024", "boundingBox": {"x": 1600, "y": 100, "w": 80, "h": 80}, "text": "Claims queue"},
+        {"id": "docs", "type": "namedShape", "className": "StorageAccountsAzure2024", "boundingBox": {"x": 1800, "y": 300, "w": 80, "h": 80}, "text": "Documents"},
+        {"id": "audit", "type": "namedShape", "className": "AzureCosmosDBAzure2024", "boundingBox": {"x": 1800, "y": 500, "w": 80, "h": 80}, "text": "Audit log"},
+        {"id": "kv", "type": "namedShape", "className": "KeyVaultsAzure2024", "boundingBox": {"x": 1600, "y": 700, "w": 80, "h": 80}, "text": "Key Vault"},
+        {"id": "acr", "type": "namedShape", "className": "ContainerRegistriesAzure2024", "boundingBox": {"x": 1800, "y": 700, "w": 80, "h": 80}, "text": "Registry"},
+        {"id": "fd", "type": "namedShape", "className": "FrontDoorAndCDNProfilesAzure2024", "boundingBox": {"x": 1600, "y": 1100, "w": 80, "h": 80}, "text": "Front Door"},
+        {"id": "dns", "type": "namedShape", "className": "DNSZonesAzure2024", "boundingBox": {"x": 1800, "y": 1100, "w": 80, "h": 80}, "text": "claims.example.org"},
+        {"id": "users", "type": "rectangle", "boundingBox": {"x": 2500, "y": 1100, "w": 120, "h": 60}, "text": "Users"}
+      ],
+      "lines": [
+        {"id": "a1", "lineType": "straight", "endpoint1": {"type": "shapeEndpoint", "shapeId": "users", "style": "none"}, "endpoint2": {"type": "shapeEndpoint", "shapeId": "dns", "style": "arrow"}},
+        {"id": "a2", "lineType": "straight", "endpoint1": {"type": "shapeEndpoint", "shapeId": "dns", "style": "none"}, "endpoint2": {"type": "shapeEndpoint", "shapeId": "fd", "style": "arrow"}, "text": [{"text": "www.claims.example.org", "position": 0.5, "side": "middle"}]},
+        {"id": "a3", "lineType": "straight", "endpoint1": {"type": "shapeEndpoint", "shapeId": "fd", "style": "none"}, "endpoint2": {"type": "shapeEndpoint", "shapeId": "agw", "style": "arrow"}},
+        {"id": "a4", "lineType": "straight", "endpoint1": {"type": "shapeEndpoint", "shapeId": "agw", "style": "none"}, "endpoint2": {"type": "shapeEndpoint", "shapeId": "api", "style": "arrow"}, "text": [{"text": "/api/*", "position": 0.5, "side": "middle"}]},
+        {"id": "a5", "lineType": "straight", "endpoint1": {"type": "shapeEndpoint", "shapeId": "agw", "style": "none"}, "endpoint2": {"type": "shapeEndpoint", "shapeId": "vm", "style": "arrow"}},
+        {"id": "a6", "lineType": "straight", "endpoint1": {"type": "shapeEndpoint", "shapeId": "api", "style": "none"}, "endpoint2": {"type": "shapeEndpoint", "shapeId": "db", "style": "arrow"}},
+        {"id": "a7", "lineType": "straight", "endpoint1": {"type": "shapeEndpoint", "shapeId": "api", "style": "none"}, "endpoint2": {"type": "shapeEndpoint", "shapeId": "queue", "style": "arrow"}, "text": [{"text": "sends", "position": 0.5, "side": "middle"}]},
+        {"id": "a8", "lineType": "straight", "endpoint1": {"type": "shapeEndpoint", "shapeId": "queue", "style": "none"}, "endpoint2": {"type": "shapeEndpoint", "shapeId": "fn", "style": "arrow"}},
+        {"id": "a9", "lineType": "straight", "endpoint1": {"type": "shapeEndpoint", "shapeId": "fn", "style": "none"}, "endpoint2": {"type": "shapeEndpoint", "shapeId": "docs", "style": "arrow"}, "text": [{"text": "writes", "position": 0.5, "side": "middle"}]},
+        {"id": "a10", "lineType": "straight", "endpoint1": {"type": "shapeEndpoint", "shapeId": "fn", "style": "none"}, "endpoint2": {"type": "shapeEndpoint", "shapeId": "audit", "style": "arrow"}},
+        {"id": "a11", "lineType": "straight", "endpoint1": {"type": "shapeEndpoint", "shapeId": "api", "style": "none"}, "endpoint2": {"type": "shapeEndpoint", "shapeId": "kv", "style": "arrow"}, "text": [{"text": "reads", "position": 0.5, "side": "middle"}]},
+        {"id": "a12", "lineType": "straight", "endpoint1": {"type": "shapeEndpoint", "shapeId": "acr", "style": "none"}, "endpoint2": {"type": "shapeEndpoint", "shapeId": "api", "style": "arrow"}},
+        {"id": "a13", "lineType": "straight", "endpoint1": {"type": "shapeEndpoint", "shapeId": "vm", "style": "none"}, "endpoint2": {"type": "shapeEndpoint", "shapeId": "docs", "style": "arrow"}, "text": [{"text": "reads", "position": 0.5, "side": "middle"}]}
+      ],
+      "groups": []
+    }
+  ]
+}

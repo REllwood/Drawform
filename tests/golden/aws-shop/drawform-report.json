@@ -1,0 +1,840 @@
+{
+  "title": "Shop platform",
+  "source_format": "lucid-csv",
+  "clouds": [
+    "aws"
+  ],
+  "summary": {
+    "infos": 3,
+    "lines_applied": 17,
+    "shapes_actor": 1,
+    "shapes_resource": 26,
+    "shapes_scope": 4,
+    "warnings": 1
+  },
+  "shapes": [
+    {
+      "shape_id": "3",
+      "label": "AWS Cloud",
+      "page_id": "2",
+      "status": "scope",
+      "kind": "scope.cloud",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"AWS Cloud\" from library \"AWS Architecture 2021\" is \"aws cloud\"",
+        "label \"AWS Cloud\" names \"aws cloud\""
+      ],
+      "addresses": []
+    },
+    {
+      "shape_id": "4",
+      "label": "us-east-1",
+      "page_id": "2",
+      "status": "scope",
+      "kind": "scope.region",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"Region\" from library \"AWS Architecture 2021\" is \"region\""
+      ],
+      "addresses": []
+    },
+    {
+      "shape_id": "5",
+      "label": "Main VPC\n10.0.0.0/16",
+      "page_id": "2",
+      "status": "resource",
+      "kind": "network.vpc",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"VPC\" from library \"AWS Architecture 2021\" is \"vpc\"",
+        "label \"Main VPC\" names \"vpc\""
+      ],
+      "addresses": [
+        "aws_vpc.main_vpc"
+      ]
+    },
+    {
+      "shape_id": "6",
+      "label": "Availability Zone A",
+      "page_id": "2",
+      "status": "scope",
+      "kind": "scope.zone",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"Availability Zone\" from library \"AWS Architecture 2021\" is \"availability zone\"",
+        "label \"Availability Zone A\" names \"availability zone\""
+      ],
+      "addresses": []
+    },
+    {
+      "shape_id": "7",
+      "label": "Availability Zone B",
+      "page_id": "2",
+      "status": "scope",
+      "kind": "scope.zone",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"Availability Zone\" from library \"AWS Architecture 2021\" is \"availability zone\"",
+        "label \"Availability Zone B\" names \"availability zone\""
+      ],
+      "addresses": []
+    },
+    {
+      "shape_id": "8",
+      "label": "Public subnet A",
+      "page_id": "2",
+      "status": "resource",
+      "kind": "network.subnet",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"Public subnet\" from library \"AWS Architecture 2021\" is \"public subnet\"",
+        "label \"Public subnet A\" names \"public subnet\""
+      ],
+      "addresses": [
+        "aws_subnet.public_subnet_a"
+      ]
+    },
+    {
+      "shape_id": "9",
+      "label": "Public subnet B",
+      "page_id": "2",
+      "status": "resource",
+      "kind": "network.subnet",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"Public subnet\" from library \"AWS Architecture 2021\" is \"public subnet\"",
+        "label \"Public subnet B\" names \"public subnet\""
+      ],
+      "addresses": [
+        "aws_subnet.public_subnet_b"
+      ]
+    },
+    {
+      "shape_id": "10",
+      "label": "App subnet A",
+      "page_id": "2",
+      "status": "resource",
+      "kind": "network.subnet",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"Private subnet\" from library \"AWS Architecture 2021\" is \"private subnet\"",
+        "label \"App subnet A\" names \"subnet\""
+      ],
+      "addresses": [
+        "aws_subnet.app_subnet_a"
+      ]
+    },
+    {
+      "shape_id": "11",
+      "label": "App subnet B",
+      "page_id": "2",
+      "status": "resource",
+      "kind": "network.subnet",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"Private subnet\" from library \"AWS Architecture 2021\" is \"private subnet\"",
+        "label \"App subnet B\" names \"subnet\""
+      ],
+      "addresses": [
+        "aws_subnet.app_subnet_b"
+      ]
+    },
+    {
+      "shape_id": "12",
+      "label": "Data subnet A",
+      "page_id": "2",
+      "status": "resource",
+      "kind": "network.subnet",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"Private subnet\" from library \"AWS Architecture 2021\" is \"private subnet\"",
+        "label \"Data subnet A\" names \"subnet\""
+      ],
+      "addresses": [
+        "aws_subnet.data_subnet_a"
+      ]
+    },
+    {
+      "shape_id": "13",
+      "label": "Data subnet B",
+      "page_id": "2",
+      "status": "resource",
+      "kind": "network.subnet",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"Private subnet\" from library \"AWS Architecture 2021\" is \"private subnet\"",
+        "label \"Data subnet B\" names \"subnet\""
+      ],
+      "addresses": [
+        "aws_subnet.data_subnet_b"
+      ]
+    },
+    {
+      "shape_id": "14",
+      "label": "Web tier",
+      "page_id": "2",
+      "status": "resource",
+      "kind": "compute.autoscaling",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"Auto Scaling group\" from library \"AWS Architecture 2021\" is \"auto scaling group\""
+      ],
+      "addresses": [
+        "aws_iam_role.web_tier",
+        "aws_iam_instance_profile.web_tier",
+        "aws_security_group.web_tier",
+        "aws_launch_template.web_tier",
+        "aws_autoscaling_group.web_tier",
+        "aws_lb_target_group.web_alb_web_tier",
+        "aws_iam_role_policy.web_tier_access"
+      ]
+    },
+    {
+      "shape_id": "15",
+      "label": "Web server\nt3.small",
+      "page_id": "2",
+      "status": "resource",
+      "kind": "compute.vm",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"Amazon EC2\" from library \"AWS Architecture 2021\" is \"amazon ec2\"",
+        "label \"Web server\" names \"web server\"",
+        "becomes the instance template of \"Web tier\""
+      ],
+      "addresses": [
+        "aws_iam_role.web_tier",
+        "aws_iam_instance_profile.web_tier",
+        "aws_security_group.web_tier",
+        "aws_launch_template.web_tier",
+        "aws_autoscaling_group.web_tier",
+        "aws_lb_target_group.web_alb_web_tier",
+        "aws_iam_role_policy.web_tier_access"
+      ]
+    },
+    {
+      "shape_id": "16",
+      "label": "Web server\nt3.small",
+      "page_id": "2",
+      "status": "resource",
+      "kind": "compute.vm",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"Amazon EC2\" from library \"AWS Architecture 2021\" is \"amazon ec2\"",
+        "label \"Web server\" names \"web server\"",
+        "becomes the instance template of \"Web tier\""
+      ],
+      "addresses": [
+        "aws_iam_role.web_tier",
+        "aws_iam_instance_profile.web_tier",
+        "aws_security_group.web_tier",
+        "aws_launch_template.web_tier",
+        "aws_autoscaling_group.web_tier",
+        "aws_lb_target_group.web_alb_web_tier",
+        "aws_iam_role_policy.web_tier_access"
+      ]
+    },
+    {
+      "shape_id": "17",
+      "label": "Web ALB",
+      "page_id": "2",
+      "status": "resource",
+      "kind": "edge.load_balancer",
+      "cloud": "aws",
+      "variant": "application",
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"Application Load Balancer\" from library \"AWS Architecture 2021\" is \"application load balancer\"",
+        "label \"Web ALB\" names \"alb\""
+      ],
+      "addresses": [
+        "aws_security_group.web_alb",
+        "aws_lb.web_alb",
+        "aws_lb_listener.web_alb_http"
+      ]
+    },
+    {
+      "shape_id": "18",
+      "label": "NAT gateway",
+      "page_id": "2",
+      "status": "resource",
+      "kind": "network.nat_gateway",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"NAT Gateway\" from library \"AWS Architecture 2021\" is \"nat gateway\"",
+        "label \"NAT gateway\" names \"nat gateway\""
+      ],
+      "addresses": [
+        "aws_eip.nat_gateway",
+        "aws_nat_gateway.nat_gateway"
+      ]
+    },
+    {
+      "shape_id": "19",
+      "label": "Internet gateway",
+      "page_id": "2",
+      "status": "resource",
+      "kind": "network.internet_gateway",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"Internet Gateway\" from library \"AWS Architecture 2021\" is \"internet gateway\"",
+        "label \"Internet gateway\" names \"internet gateway\""
+      ],
+      "addresses": [
+        "aws_internet_gateway.internet_gateway"
+      ]
+    },
+    {
+      "shape_id": "20",
+      "label": "Orders DB\nPostgreSQL",
+      "page_id": "2",
+      "status": "resource",
+      "kind": "database.sql",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape data used: multi_az",
+        "shape \"Amazon RDS\" from library \"AWS Architecture 2021\" is \"amazon rds\"",
+        "label \"Orders DB\" names \"db\""
+      ],
+      "addresses": [
+        "aws_security_group.orders_db",
+        "aws_db_subnet_group.orders_db",
+        "aws_db_instance.orders_db"
+      ]
+    },
+    {
+      "shape_id": "21",
+      "label": "Session cache",
+      "page_id": "2",
+      "status": "resource",
+      "kind": "database.cache",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"Amazon ElastiCache\" from library \"AWS Architecture 2021\" is \"amazon elasticache\"",
+        "label \"Session cache\" names \"cache\""
+      ],
+      "addresses": [
+        "aws_security_group.session_cache",
+        "aws_elasticache_subnet_group.session_cache",
+        "aws_elasticache_replication_group.session_cache"
+      ]
+    },
+    {
+      "shape_id": "22",
+      "label": "Order worker",
+      "page_id": "2",
+      "status": "resource",
+      "kind": "compute.function",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"AWS Lambda\" from library \"AWS Architecture 2021\" is \"aws lambda\""
+      ],
+      "addresses": [
+        "aws_iam_role.order_worker",
+        "aws_cloudwatch_log_group.order_worker",
+        "aws_lambda_function.order_worker",
+        "aws_security_group.order_worker",
+        "aws_iam_role_policy.order_worker_access"
+      ]
+    },
+    {
+      "shape_id": "23",
+      "label": "Orders queue",
+      "page_id": "2",
+      "status": "resource",
+      "kind": "messaging.queue",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"Amazon Simple Queue Service\" from library \"AWS Architecture 2021\" is \"simple queue service\"",
+        "label \"Orders queue\" names \"queue\""
+      ],
+      "addresses": [
+        "aws_sqs_queue.orders_queue",
+        "aws_sqs_queue_policy.orders_queue"
+      ]
+    },
+    {
+      "shape_id": "24",
+      "label": "Order events",
+      "page_id": "2",
+      "status": "resource",
+      "kind": "messaging.topic",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"Amazon Simple Notification Service\" from library \"AWS Architecture 2021\" is \"simple notification service\""
+      ],
+      "addresses": [
+        "aws_sns_topic.order_events"
+      ]
+    },
+    {
+      "shape_id": "25",
+      "label": "Carts table",
+      "page_id": "2",
+      "status": "resource",
+      "kind": "database.nosql",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"Amazon DynamoDB\" from library \"AWS Architecture 2021\" is \"dynamo db\""
+      ],
+      "addresses": [
+        "aws_dynamodb_table.carts_table"
+      ]
+    },
+    {
+      "shape_id": "26",
+      "label": "Static assets",
+      "page_id": "2",
+      "status": "resource",
+      "kind": "storage.object",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"Amazon Simple Storage Service (S3)\" from library \"AWS Architecture 2021\" is \"amazon simple storage service\""
+      ],
+      "addresses": [
+        "aws_s3_bucket.static_assets",
+        "aws_s3_bucket_public_access_block.static_assets",
+        "aws_s3_bucket_ownership_controls.static_assets",
+        "aws_s3_bucket_versioning.static_assets",
+        "aws_s3_bucket_server_side_encryption_configuration.static_assets",
+        "aws_s3_bucket_policy.static_assets"
+      ]
+    },
+    {
+      "shape_id": "27",
+      "label": "Uploads",
+      "page_id": "2",
+      "status": "resource",
+      "kind": "storage.object",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"Amazon Simple Storage Service (S3)\" from library \"AWS Architecture 2021\" is \"amazon simple storage service\""
+      ],
+      "addresses": [
+        "aws_s3_bucket.uploads",
+        "aws_s3_bucket_public_access_block.uploads",
+        "aws_s3_bucket_ownership_controls.uploads",
+        "aws_s3_bucket_versioning.uploads",
+        "aws_s3_bucket_server_side_encryption_configuration.uploads",
+        "aws_s3_bucket_notification.uploads"
+      ]
+    },
+    {
+      "shape_id": "28",
+      "label": "Thumbnail generator",
+      "page_id": "2",
+      "status": "resource",
+      "kind": "compute.function",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"AWS Lambda\" from library \"AWS Architecture 2021\" is \"aws lambda\""
+      ],
+      "addresses": [
+        "aws_iam_role.thumbnail_generator",
+        "aws_cloudwatch_log_group.thumbnail_generator",
+        "aws_lambda_function.thumbnail_generator",
+        "aws_iam_role_policy.thumbnail_generator_access"
+      ]
+    },
+    {
+      "shape_id": "29",
+      "label": "CDN",
+      "page_id": "2",
+      "status": "resource",
+      "kind": "edge.cdn",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"Amazon CloudFront\" from library \"AWS Architecture 2021\" is \"amazon cloudfront\"",
+        "label \"CDN\" names \"cdn\""
+      ],
+      "addresses": [
+        "aws_cloudfront_distribution.cdn"
+      ]
+    },
+    {
+      "shape_id": "30",
+      "label": "shop.example.com",
+      "page_id": "2",
+      "status": "resource",
+      "kind": "edge.dns",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"Amazon Route 53\" from library \"AWS Architecture 2021\" is \"amazon route 53\""
+      ],
+      "addresses": [
+        "aws_route53_zone.shop_example_com"
+      ]
+    },
+    {
+      "shape_id": "31",
+      "label": "Payment API key",
+      "page_id": "2",
+      "status": "resource",
+      "kind": "security.secret",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"AWS Secrets Manager\" from library \"AWS Architecture 2021\" is \"aws secrets manager\""
+      ],
+      "addresses": [
+        "aws_secretsmanager_secret.payment_api_key"
+      ]
+    },
+    {
+      "shape_id": "32",
+      "label": "Data key",
+      "page_id": "2",
+      "status": "resource",
+      "kind": "security.kms",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"AWS Key Management Service\" from library \"AWS Architecture 2021\" is \"key management service\""
+      ],
+      "addresses": [
+        "aws_kms_key.data_key",
+        "aws_kms_alias.data_key"
+      ]
+    },
+    {
+      "shape_id": "33",
+      "label": "Customers",
+      "page_id": "2",
+      "status": "actor",
+      "kind": "actor.user",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"Users\" from library \"AWS Architecture 2021\" is \"users\"",
+        "label \"Customers\" names \"customers\""
+      ],
+      "addresses": []
+    }
+  ],
+  "relations": [
+    {
+      "line_id": "40",
+      "source_id": "33",
+      "target_id": "30",
+      "status": "applied",
+      "verb": "ingress",
+      "direction": "as drawn",
+      "effects": [
+        "public entry point"
+      ],
+      "evidence": [
+        "\"Customers\" ingress \"shop.example.com\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "41",
+      "source_id": "30",
+      "target_id": "29",
+      "status": "applied",
+      "verb": "alias",
+      "direction": "as drawn",
+      "effects": [
+        "Route 53 A record"
+      ],
+      "evidence": [
+        "\"shop.example.com\" alias \"CDN\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "42",
+      "source_id": "29",
+      "target_id": "26",
+      "status": "applied",
+      "verb": "origin",
+      "direction": "as drawn",
+      "effects": [
+        "CloudFront origin static_assets"
+      ],
+      "evidence": [
+        "\"CDN\" origin \"Static assets\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "43",
+      "source_id": "29",
+      "target_id": "17",
+      "status": "applied",
+      "verb": "origin",
+      "direction": "as drawn",
+      "effects": [
+        "CloudFront origin web_alb"
+      ],
+      "evidence": [
+        "\"CDN\" origin \"Web ALB\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "44",
+      "source_id": "17",
+      "target_id": "14",
+      "status": "applied",
+      "verb": "routes",
+      "direction": "as drawn",
+      "effects": [
+        "target group on port 8080"
+      ],
+      "evidence": [
+        "\"Web ALB\" routes \"Web tier\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "45",
+      "source_id": "14",
+      "target_id": "20",
+      "status": "applied",
+      "verb": "connects",
+      "direction": "as drawn",
+      "effects": [
+        "security group: Web tier may reach Orders DB on port 5432"
+      ],
+      "evidence": [
+        "\"Web tier\" connects \"Orders DB\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "46",
+      "source_id": "14",
+      "target_id": "21",
+      "status": "applied",
+      "verb": "connects",
+      "direction": "as drawn",
+      "effects": [
+        "security group: Web tier may reach Session cache on port 6379"
+      ],
+      "evidence": [
+        "\"Web tier\" connects \"Session cache\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "47",
+      "source_id": "14",
+      "target_id": "25",
+      "status": "applied",
+      "verb": "uses",
+      "direction": "as drawn",
+      "effects": [
+        "IAM: Web tier may readwrite Carts table"
+      ],
+      "evidence": [
+        "\"Web tier\" uses \"Carts table\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "48",
+      "source_id": "14",
+      "target_id": "24",
+      "status": "applied",
+      "verb": "uses",
+      "direction": "as drawn",
+      "effects": [
+        "IAM: Web tier may write Order events"
+      ],
+      "evidence": [
+        "\"Web tier\" uses \"Order events\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "49",
+      "source_id": "24",
+      "target_id": "23",
+      "status": "applied",
+      "verb": "subscribes",
+      "direction": "as drawn",
+      "effects": [
+        "SNS to SQS subscription and queue policy"
+      ],
+      "evidence": [
+        "\"Order events\" subscribes \"Orders queue\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "50",
+      "source_id": "23",
+      "target_id": "22",
+      "status": "applied",
+      "verb": "triggers",
+      "direction": "as drawn",
+      "effects": [
+        "event source mapping, visibility timeout raised to 180s"
+      ],
+      "evidence": [
+        "\"Orders queue\" triggers \"Order worker\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "51",
+      "source_id": "22",
+      "target_id": "20",
+      "status": "applied",
+      "verb": "connects",
+      "direction": "as drawn",
+      "effects": [
+        "security group: Order worker may reach Orders DB on port 5432"
+      ],
+      "evidence": [
+        "\"Order worker\" connects \"Orders DB\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "52",
+      "source_id": "27",
+      "target_id": "28",
+      "status": "applied",
+      "verb": "triggers",
+      "direction": "as drawn",
+      "effects": [
+        "S3 event notification on object created"
+      ],
+      "evidence": [
+        "\"Uploads\" triggers \"Thumbnail generator\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "53",
+      "source_id": "28",
+      "target_id": "26",
+      "status": "applied",
+      "verb": "uses",
+      "direction": "as drawn",
+      "effects": [
+        "IAM: Thumbnail generator may write Static assets"
+      ],
+      "evidence": [
+        "\"Thumbnail generator\" uses \"Static assets\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "54",
+      "source_id": "20",
+      "target_id": "32",
+      "status": "applied",
+      "verb": "encrypts",
+      "direction": "as drawn",
+      "effects": [
+        "encrypted with Data key"
+      ],
+      "evidence": [
+        "\"Orders DB\" encrypts \"Data key\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "55",
+      "source_id": "14",
+      "target_id": "31",
+      "status": "applied",
+      "verb": "uses",
+      "direction": "as drawn",
+      "effects": [
+        "IAM: Web tier may read Payment API key"
+      ],
+      "evidence": [
+        "\"Web tier\" uses \"Payment API key\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "56",
+      "source_id": "18",
+      "target_id": "19",
+      "status": "applied",
+      "verb": "egress",
+      "direction": "as drawn",
+      "effects": [
+        "outbound traffic path, no extra resources needed"
+      ],
+      "evidence": [
+        "\"NAT gateway\" egress \"Internet gateway\" (as drawn)"
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "level": "info",
+      "code": "function-stub",
+      "message": "\"Order worker\" deploys a starter handler from functions/order_worker. Replace it with your code",
+      "shape_id": "22",
+      "page_id": "2"
+    },
+    {
+      "level": "info",
+      "code": "function-stub",
+      "message": "\"Thumbnail generator\" deploys a starter handler from functions/thumbnail_generator. Replace it with your code",
+      "shape_id": "28",
+      "page_id": "2"
+    },
+    {
+      "level": "warning",
+      "code": "cdn-domain",
+      "message": "\"CDN\" needs an ACM certificate and an alias for this domain before CloudFront serves it",
+      "shape_id": "29",
+      "page_id": "2"
+    },
+    {
+      "level": "info",
+      "code": "cdn-only",
+      "message": "\"Web ALB\" is only reached through CloudFront, so its security group accepts only CloudFront origin traffic",
+      "shape_id": "17",
+      "page_id": "2"
+    }
+  ]
+}

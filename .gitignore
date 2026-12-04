@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Build output and generated Terraform
+.build/
+out/
+*.tfstate
+*.tfstate.*
+.terraform/
+.terraform.lock.hcl
+crash.log
+
+# Development notes and agent artifacts (never committed)
+.claude/
+.forge/
+.agents/
+.planning/
+.100x/
+verify/
+docs/
+.DS_Store

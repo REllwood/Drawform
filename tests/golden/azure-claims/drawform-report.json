@@ -1,0 +1,566 @@
+{
+  "title": "Claims portal",
+  "source_format": "lucid-standard-import",
+  "clouds": [
+    "azure"
+  ],
+  "summary": {
+    "infos": 5,
+    "lines_applied": 13,
+    "shapes_actor": 1,
+    "shapes_resource": 17,
+    "shapes_scope": 1,
+    "warnings": 1
+  },
+  "shapes": [
+    {
+      "shape_id": "rg",
+      "label": "claims-prod",
+      "page_id": "page1",
+      "status": "resource",
+      "kind": "scope.resource_group",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"ResourceGroupContainerAzure2024\" is \"resource group\""
+      ],
+      "addresses": [
+        "azurerm_resource_group.claims_prod"
+      ]
+    },
+    {
+      "shape_id": "region",
+      "label": "Region: uksouth",
+      "page_id": "page1",
+      "status": "scope",
+      "kind": "scope.region",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.575,
+      "evidence": [
+        "label \"Region: uksouth\" names \"region\"",
+        "label has a azure region code"
+      ],
+      "addresses": []
+    },
+    {
+      "shape_id": "vnet",
+      "label": "claims-vnet 10.20.0.0/16",
+      "page_id": "page1",
+      "status": "resource",
+      "kind": "network.vpc",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"VirtualNetworkContainerAzure2024\" is \"virtual network\"",
+        "label \"claims-vnet 10.20.0.0/16\" names \"vnet\""
+      ],
+      "addresses": [
+        "azurerm_virtual_network.claims_vnet_10_20_0_0_16"
+      ]
+    },
+    {
+      "shape_id": "appsub",
+      "label": "app-subnet",
+      "page_id": "page1",
+      "status": "resource",
+      "kind": "network.subnet",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"SubnetContainerAzure2024\" is \"subnet\"",
+        "label \"app-subnet\" names \"subnet\""
+      ],
+      "addresses": [
+        "azurerm_subnet.app_subnet"
+      ]
+    },
+    {
+      "shape_id": "datasub",
+      "label": "data-subnet",
+      "page_id": "page1",
+      "status": "resource",
+      "kind": "network.subnet",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"SubnetContainerAzure2024\" is \"subnet\"",
+        "label \"data-subnet\" names \"subnet\""
+      ],
+      "addresses": [
+        "azurerm_subnet.data_subnet"
+      ]
+    },
+    {
+      "shape_id": "vmsub",
+      "label": "vm-subnet",
+      "page_id": "page1",
+      "status": "resource",
+      "kind": "network.subnet",
+      "cloud": "azure",
+      "variant": "with_nsg",
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"SubnetWithNsgContainerAzure2024\" is \"subnet with nsg\"",
+        "label \"vm-subnet\" names \"subnet\""
+      ],
+      "addresses": [
+        "azurerm_subnet.vm_subnet",
+        "azurerm_network_security_group.vm_subnet"
+      ]
+    },
+    {
+      "shape_id": "agw",
+      "label": "App gateway",
+      "page_id": "page1",
+      "status": "resource",
+      "kind": "edge.load_balancer",
+      "cloud": "azure",
+      "variant": "application_gateway",
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"ApplicationGatewaysAzure2024\" is \"application gateways\"",
+        "label \"App gateway\" names \"app gateway\""
+      ],
+      "addresses": [
+        "azurerm_public_ip.app_gateway",
+        "azurerm_application_gateway.app_gateway"
+      ]
+    },
+    {
+      "shape_id": "api",
+      "label": "Claims API",
+      "page_id": "page1",
+      "status": "resource",
+      "kind": "compute.container_service",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"ContainerAppsAzure2024\" is \"container apps\""
+      ],
+      "addresses": [
+        "azurerm_container_app.claims_api"
+      ]
+    },
+    {
+      "shape_id": "db",
+      "label": "Claims DB",
+      "page_id": "page1",
+      "status": "resource",
+      "kind": "database.sql",
+      "cloud": "azure",
+      "variant": "postgresql",
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"AzureDatabasePostgreSQLServerAzure2024\" is \"azure database for postgresql\"",
+        "label \"Claims DB\" names \"db\""
+      ],
+      "addresses": [
+        "azurerm_postgresql_flexible_server.claims_db",
+        "azurerm_postgresql_flexible_server_active_directory_administrator.claims_db",
+        "azurerm_postgresql_flexible_server_database.claims_db"
+      ]
+    },
+    {
+      "shape_id": "vm",
+      "label": "Document converter",
+      "page_id": "page1",
+      "status": "resource",
+      "kind": "compute.vm",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape data used: size",
+        "shape \"VirtualMachineAzure2024\" is \"virtual machine\""
+      ],
+      "addresses": [
+        "azurerm_network_interface.document_converter",
+        "azurerm_linux_virtual_machine.document_converter"
+      ]
+    },
+    {
+      "shape_id": "fn",
+      "label": "Claim processor",
+      "page_id": "page1",
+      "status": "resource",
+      "kind": "compute.function",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"FunctionAppsAzure2024\" is \"function apps\""
+      ],
+      "addresses": [
+        "azurerm_service_plan.claim_processor",
+        "azurerm_function_app_flex_consumption.claim_processor"
+      ]
+    },
+    {
+      "shape_id": "queue",
+      "label": "Claims queue",
+      "page_id": "page1",
+      "status": "resource",
+      "kind": "messaging.queue",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"AzureServiceBusAzure2024\" is \"azure service bus\"",
+        "label \"Claims queue\" names \"queue\""
+      ],
+      "addresses": [
+        "azurerm_servicebus_queue.claims_queue"
+      ]
+    },
+    {
+      "shape_id": "docs",
+      "label": "Documents",
+      "page_id": "page1",
+      "status": "resource",
+      "kind": "storage.object",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"StorageAccountsAzure2024\" is \"storage accounts\""
+      ],
+      "addresses": [
+        "azurerm_storage_account.documents",
+        "azurerm_storage_container.documents"
+      ]
+    },
+    {
+      "shape_id": "audit",
+      "label": "Audit log",
+      "page_id": "page1",
+      "status": "resource",
+      "kind": "database.nosql",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"AzureCosmosDBAzure2024\" is \"azure cosmos db\""
+      ],
+      "addresses": [
+        "azurerm_cosmosdb_account.audit_log",
+        "azurerm_cosmosdb_sql_database.audit_log",
+        "azurerm_cosmosdb_sql_container.audit_log"
+      ]
+    },
+    {
+      "shape_id": "kv",
+      "label": "Key Vault",
+      "page_id": "page1",
+      "status": "resource",
+      "kind": "security.secret",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"KeyVaultsAzure2024\" is \"key vaults\"",
+        "label \"Key Vault\" names \"key vault\""
+      ],
+      "addresses": [
+        "azurerm_key_vault.key_vault"
+      ]
+    },
+    {
+      "shape_id": "acr",
+      "label": "Registry",
+      "page_id": "page1",
+      "status": "resource",
+      "kind": "devops.container_registry",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"ContainerRegistriesAzure2024\" is \"container registries\""
+      ],
+      "addresses": [
+        "azurerm_container_registry.registry"
+      ]
+    },
+    {
+      "shape_id": "fd",
+      "label": "Front Door",
+      "page_id": "page1",
+      "status": "resource",
+      "kind": "edge.cdn",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"FrontDoorAndCDNProfilesAzure2024\" is \"front door and cdn profiles\"",
+        "label \"Front Door\" names \"front door\""
+      ],
+      "addresses": [
+        "azurerm_cdn_frontdoor_profile.front_door",
+        "azurerm_cdn_frontdoor_endpoint.front_door"
+      ]
+    },
+    {
+      "shape_id": "dns",
+      "label": "claims.example.org",
+      "page_id": "page1",
+      "status": "resource",
+      "kind": "edge.dns",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"DNSZonesAzure2024\" is \"dns zones\""
+      ],
+      "addresses": [
+        "azurerm_dns_zone.claims_example_org"
+      ]
+    },
+    {
+      "shape_id": "users",
+      "label": "Users",
+      "page_id": "page1",
+      "status": "actor",
+      "kind": "actor.user",
+      "cloud": null,
+      "variant": null,
+      "confidence": 0.8,
+      "evidence": [
+        "label \"Users\" names \"users\""
+      ],
+      "addresses": []
+    }
+  ],
+  "relations": [
+    {
+      "line_id": "a1",
+      "source_id": "users",
+      "target_id": "dns",
+      "status": "applied",
+      "verb": "ingress",
+      "direction": "as drawn",
+      "effects": [
+        "public endpoint"
+      ],
+      "evidence": [
+        "\"Users\" ingress \"claims.example.org\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "a2",
+      "source_id": "dns",
+      "target_id": "fd",
+      "status": "applied",
+      "verb": "alias",
+      "direction": "as drawn",
+      "effects": [
+        "CNAME record"
+      ],
+      "evidence": [
+        "\"claims.example.org\" alias \"Front Door\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "a3",
+      "source_id": "fd",
+      "target_id": "agw",
+      "status": "applied",
+      "verb": "origin",
+      "direction": "as drawn",
+      "effects": [
+        "Front Door origin and route"
+      ],
+      "evidence": [
+        "\"Front Door\" origin \"App gateway\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "a4",
+      "source_id": "agw",
+      "target_id": "api",
+      "status": "applied",
+      "verb": "routes",
+      "direction": "as drawn",
+      "effects": [
+        "backend on port 443"
+      ],
+      "evidence": [
+        "\"App gateway\" routes \"Claims API\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "a5",
+      "source_id": "agw",
+      "target_id": "vm",
+      "status": "applied",
+      "verb": "routes",
+      "direction": "as drawn",
+      "effects": [
+        "backend on port 80"
+      ],
+      "evidence": [
+        "\"App gateway\" routes \"Document converter\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "a6",
+      "source_id": "api",
+      "target_id": "db",
+      "status": "applied",
+      "verb": "connects",
+      "direction": "as drawn",
+      "effects": [
+        "network path to Claims DB on port 5432"
+      ],
+      "evidence": [
+        "\"Claims API\" connects \"Claims DB\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "a7",
+      "source_id": "api",
+      "target_id": "queue",
+      "status": "applied",
+      "verb": "uses",
+      "direction": "as drawn",
+      "effects": [
+        "role assignment: Service Bus data roles"
+      ],
+      "evidence": [
+        "\"Claims API\" uses \"Claims queue\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "a8",
+      "source_id": "queue",
+      "target_id": "fn",
+      "status": "applied",
+      "verb": "triggers",
+      "direction": "as drawn",
+      "effects": [
+        "identity-based trigger settings and role (declare the trigger in the function code)"
+      ],
+      "evidence": [
+        "\"Claims queue\" triggers \"Claim processor\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "a9",
+      "source_id": "fn",
+      "target_id": "docs",
+      "status": "applied",
+      "verb": "uses",
+      "direction": "as drawn",
+      "effects": [
+        "role assignment: Storage Blob Data Contributor"
+      ],
+      "evidence": [
+        "\"Claim processor\" uses \"Documents\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "a10",
+      "source_id": "fn",
+      "target_id": "audit",
+      "status": "applied",
+      "verb": "uses",
+      "direction": "as drawn",
+      "effects": [
+        "Cosmos DB data-plane role assignment"
+      ],
+      "evidence": [
+        "\"Claim processor\" uses \"Audit log\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "a11",
+      "source_id": "api",
+      "target_id": "kv",
+      "status": "applied",
+      "verb": "uses",
+      "direction": "as drawn",
+      "effects": [
+        "role assignment: Key Vault Secrets User"
+      ],
+      "evidence": [
+        "\"Claims API\" uses \"Key Vault\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "a12",
+      "source_id": "api",
+      "target_id": "acr",
+      "status": "applied",
+      "verb": "pulls",
+      "direction": "arrow points from the resource to its user",
+      "effects": [
+        "AcrPull through a user-assigned identity"
+      ],
+      "evidence": [
+        "\"Claims API\" pulls \"Registry\" (arrow points from the resource to its user)"
+      ]
+    },
+    {
+      "line_id": "a13",
+      "source_id": "vm",
+      "target_id": "docs",
+      "status": "applied",
+      "verb": "uses",
+      "direction": "as drawn",
+      "effects": [
+        "role assignment: Storage Blob Data Reader"
+      ],
+      "evidence": [
+        "\"Document converter\" uses \"Documents\" (as drawn)"
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "level": "info",
+      "code": "placeholder-image",
+      "message": "\"Claims API\" runs Microsoft's quickstart image. Set shape data image=... to deploy your own",
+      "shape_id": "api",
+      "page_id": "page1"
+    },
+    {
+      "level": "info",
+      "code": "function-code",
+      "message": "\"Claim processor\": Terraform creates the Function App. Deploy the code and declare triggers in it (func azure functionapp publish)",
+      "shape_id": "fn",
+      "page_id": "page1"
+    },
+    {
+      "level": "warning",
+      "code": "frontdoor-domain",
+      "message": "\"Front Door\" also needs a Front Door custom domain for this name before it serves traffic",
+      "shape_id": "fd",
+      "page_id": "page1"
+    },
+    {
+      "level": "info",
+      "code": "entra-db-user",
+      "message": "\"Claims API\" signs in to \"Claims DB\" with its managed identity. Create the matching database role inside the database",
+      "shape_id": "api",
+      "page_id": "page1"
+    },
+    {
+      "level": "info",
+      "code": "gateway-subnet",
+      "message": "\"App gateway\" needs a subnet of its own, so one was added",
+      "shape_id": "agw",
+      "page_id": "page1"
+    },
+    {
+      "level": "info",
+      "code": "http-only",
+      "message": "\"App gateway\" listens on HTTP port 80. Add a certificate and HTTPS listener for production",
+      "shape_id": "agw",
+      "page_id": "page1"
+    }
+  ]
+}

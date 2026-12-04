@@ -1,0 +1,298 @@
+{
+  "title": "AWS no network drawn",
+  "source_format": "lucid-api",
+  "clouds": [
+    "aws"
+  ],
+  "summary": {
+    "infos": 3,
+    "lines_applied": 5,
+    "lines_unsupported": 1,
+    "shapes_actor": 1,
+    "shapes_resource": 7,
+    "warnings": 3
+  },
+  "shapes": [
+    {
+      "shape_id": "web",
+      "label": "Web server",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "compute.vm",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"ArchAmazonEC2AWS2024\" is \"amazon ec2\"",
+        "label \"Web server\" names \"web server\""
+      ],
+      "addresses": [
+        "aws_iam_role.web_server",
+        "aws_iam_instance_profile.web_server",
+        "aws_security_group.web_server",
+        "aws_instance.web_server",
+        "aws_lb_target_group.web_alb_web_server",
+        "aws_iam_role_policy.web_server_access"
+      ]
+    },
+    {
+      "shape_id": "alb",
+      "label": "Web ALB",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "edge.load_balancer",
+      "cloud": "aws",
+      "variant": "application",
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"ResElasticLoadBalancingApplicationLoadBalancerAWS2024\" is \"application load balancer\"",
+        "label \"Web ALB\" names \"alb\""
+      ],
+      "addresses": [
+        "aws_security_group.web_alb",
+        "aws_lb.web_alb",
+        "aws_lb_listener.web_alb_http"
+      ]
+    },
+    {
+      "shape_id": "db",
+      "label": "App DB\nSQL Server",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "database.sql",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"ArchAmazonRDSAWS2024\" is \"amazon rds\"",
+        "label \"App DB\" names \"db\""
+      ],
+      "addresses": [
+        "aws_security_group.app_db",
+        "aws_db_subnet_group.app_db",
+        "aws_db_instance.app_db"
+      ]
+    },
+    {
+      "shape_id": "maria",
+      "label": "Legacy\nMariaDB",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "database.sql",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"ArchAmazonRDSAWS2024\" is \"amazon rds\"",
+        "label \"MariaDB\" names \"mariadb\""
+      ],
+      "addresses": [
+        "aws_security_group.legacy",
+        "aws_db_subnet_group.legacy",
+        "aws_db_instance.legacy"
+      ]
+    },
+    {
+      "shape_id": "svc",
+      "label": "Worker service",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "compute.container_service",
+      "cloud": "aws",
+      "variant": "fargate",
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"ArchAWSFargateAWS2024\" is \"aws fargate\""
+      ],
+      "addresses": [
+        "aws_security_group.worker_service",
+        "aws_iam_role.worker_service_execution",
+        "aws_iam_role.worker_service_task",
+        "aws_cloudwatch_log_group.worker_service",
+        "aws_ecs_task_definition.worker_service",
+        "aws_ecs_service.worker_service",
+        "aws_iam_role_policy.worker_service_access"
+      ]
+    },
+    {
+      "shape_id": "fn",
+      "label": "Cron job",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "compute.function",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"ArchAWSLambdaAWS2024\" is \"aws lambda\""
+      ],
+      "addresses": [
+        "aws_iam_role.cron_job",
+        "aws_cloudwatch_log_group.cron_job",
+        "aws_lambda_function.cron_job"
+      ]
+    },
+    {
+      "shape_id": "cache",
+      "label": "Cache",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "database.cache",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"ArchAmazonElastiCacheAWS2024\" is \"amazon elasticache\"",
+        "label \"Cache\" names \"cache\""
+      ],
+      "addresses": [
+        "aws_security_group.cache",
+        "aws_elasticache_subnet_group.cache",
+        "aws_elasticache_replication_group.cache"
+      ]
+    },
+    {
+      "shape_id": "users",
+      "label": "Users",
+      "page_id": "p1",
+      "status": "actor",
+      "kind": "actor.user",
+      "cloud": null,
+      "variant": null,
+      "confidence": 0.8,
+      "evidence": [
+        "label \"Users\" names \"users\""
+      ],
+      "addresses": []
+    }
+  ],
+  "relations": [
+    {
+      "line_id": "l0",
+      "source_id": "users",
+      "target_id": "alb",
+      "status": "applied",
+      "verb": "ingress",
+      "direction": "as drawn",
+      "effects": [
+        "public entry point"
+      ],
+      "evidence": [
+        "\"Users\" ingress \"Web ALB\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l1",
+      "source_id": "alb",
+      "target_id": "web",
+      "status": "applied",
+      "verb": "routes",
+      "direction": "as drawn",
+      "effects": [
+        "target group on port 80"
+      ],
+      "evidence": [
+        "\"Web ALB\" routes \"Web server\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l2",
+      "source_id": "web",
+      "target_id": "db",
+      "status": "applied",
+      "verb": "connects",
+      "direction": "as drawn",
+      "effects": [
+        "security group: Web server may reach App DB on port 1433"
+      ],
+      "evidence": [
+        "\"Web server\" connects \"App DB\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l3",
+      "source_id": "svc",
+      "target_id": "maria",
+      "status": "applied",
+      "verb": "connects",
+      "direction": "as drawn",
+      "effects": [
+        "security group: Worker service may reach Legacy on port 3306"
+      ],
+      "evidence": [
+        "\"Worker service\" connects \"Legacy\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l4",
+      "source_id": "svc",
+      "target_id": "cache",
+      "status": "applied",
+      "verb": "connects",
+      "direction": "as drawn",
+      "effects": [
+        "security group: Worker service may reach Cache on port 6379"
+      ],
+      "evidence": [
+        "\"Worker service\" connects \"Cache\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l5",
+      "source_id": "fn",
+      "target_id": "db",
+      "status": "unsupported",
+      "verb": "connects",
+      "direction": "as drawn",
+      "effects": [],
+      "evidence": [
+        "\"Cron job\" connects \"App DB\" (as drawn)",
+        "the function is not in the VPC"
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "level": "info",
+      "code": "implicit-network",
+      "message": "\"App DB\" needs a VPC and none is drawn, so a VPC with public and private subnets in two availability zones was added",
+      "shape_id": "db",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "placeholder-image",
+      "message": "\"Worker service\" runs a placeholder nginx image. Set shape data image=... or connect it to a container registry",
+      "shape_id": "svc",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "function-stub",
+      "message": "\"Cron job\" deploys a starter handler from functions/cron_job. Replace it with your code",
+      "shape_id": "fn",
+      "page_id": "p1"
+    },
+    {
+      "level": "warning",
+      "code": "unreachable",
+      "message": "\"Cron job\" connects to \"App DB\" but is not drawn inside a subnet, so it cannot reach the private endpoint. Draw the function inside a private subnet",
+      "shape_id": "fn",
+      "page_id": "p1"
+    },
+    {
+      "level": "warning",
+      "code": "unsupported-connection",
+      "message": "Connector \"Cron job\" connects \"App DB\" was not wired: the function is not in the VPC",
+      "shape_id": null,
+      "page_id": null
+    },
+    {
+      "level": "warning",
+      "code": "no-egress",
+      "message": "\"Worker service\" runs in private subnets with no NAT gateway, so it cannot pull images or reach AWS APIs. Draw a NAT gateway or add VPC endpoints",
+      "shape_id": "svc",
+      "page_id": "p1"
+    }
+  ]
+}

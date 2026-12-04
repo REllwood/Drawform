@@ -1,0 +1,907 @@
+{
+  "title": "AWS coverage",
+  "source_format": "lucid-api",
+  "clouds": [
+    "aws"
+  ],
+  "summary": {
+    "infos": 2,
+    "lines_applied": 27,
+    "lines_unsupported": 1,
+    "shapes_actor": 1,
+    "shapes_resource": 24,
+    "shapes_scope": 1,
+    "warnings": 2
+  },
+  "shapes": [
+    {
+      "shape_id": "region",
+      "label": "eu-west-1",
+      "page_id": "p1",
+      "status": "scope",
+      "kind": "scope.region",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"RegionAWS2024\" is \"region\""
+      ],
+      "addresses": []
+    },
+    {
+      "shape_id": "vpc",
+      "label": "Core",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "network.vpc",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"VirtualPrivateCloudVPCAWS2024\" is \"virtual private cloud vpc\""
+      ],
+      "addresses": [
+        "aws_vpc.core"
+      ]
+    },
+    {
+      "shape_id": "pa",
+      "label": "Public A",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "network.subnet",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"PublicSubnetAWS2024\" is \"public subnet\""
+      ],
+      "addresses": [
+        "aws_subnet.public_a"
+      ]
+    },
+    {
+      "shape_id": "pb",
+      "label": "Public B",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "network.subnet",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"PublicSubnetAWS2024\" is \"public subnet\""
+      ],
+      "addresses": [
+        "aws_subnet.public_b"
+      ]
+    },
+    {
+      "shape_id": "xa",
+      "label": "Private A",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "network.subnet",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"PrivateSubnetAWS2024\" is \"private subnet\""
+      ],
+      "addresses": [
+        "aws_subnet.private_a"
+      ]
+    },
+    {
+      "shape_id": "xb",
+      "label": "Private B",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "network.subnet",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"PrivateSubnetAWS2024\" is \"private subnet\""
+      ],
+      "addresses": [
+        "aws_subnet.private_b"
+      ]
+    },
+    {
+      "shape_id": "nat",
+      "label": "NAT",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "network.nat_gateway",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"ResAmazonVPCNATGatewayAWS2024\" is \"nat gateway\"",
+        "label \"NAT\" names \"nat\""
+      ],
+      "addresses": [
+        "aws_eip.nat",
+        "aws_nat_gateway.nat"
+      ]
+    },
+    {
+      "shape_id": "bastion",
+      "label": "Bastion\nt4g.nano",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "compute.vm",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"ArchAmazonEC2AWS2024\" is \"amazon ec2\""
+      ],
+      "addresses": [
+        "aws_iam_role.bastion",
+        "aws_iam_instance_profile.bastion",
+        "aws_security_group.bastion",
+        "aws_instance.bastion"
+      ]
+    },
+    {
+      "shape_id": "checkout",
+      "label": "Checkout",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "compute.container_service",
+      "cloud": "aws",
+      "variant": "fargate",
+      "confidence": 0.95,
+      "evidence": [
+        "shape data used: image, port",
+        "shape \"ArchAWSFargateAWS2024\" is \"aws fargate\""
+      ],
+      "addresses": [
+        "aws_security_group.checkout",
+        "aws_iam_role.checkout_execution",
+        "aws_iam_role.checkout_task",
+        "aws_cloudwatch_log_group.checkout",
+        "aws_ecs_task_definition.checkout",
+        "aws_ecs_service.checkout",
+        "aws_lb_target_group.public_alb_checkout",
+        "aws_lb_target_group.internal_nlb_checkout",
+        "aws_iam_role_policy.checkout_access"
+      ]
+    },
+    {
+      "shape_id": "eks",
+      "label": "Platform",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "compute.kubernetes",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"ArchAmazonElasticKubernetesServiceAWS2024\" is \"amazon elastic kubernetes service\""
+      ],
+      "addresses": [
+        "aws_iam_role.platform_cluster",
+        "aws_iam_role.platform_nodes",
+        "aws_eks_cluster.platform",
+        "aws_eks_node_group.platform",
+        "aws_iam_role_policy.platform_access"
+      ]
+    },
+    {
+      "shape_id": "ledger",
+      "label": "Ledger\nMySQL",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "database.sql",
+      "cloud": "aws",
+      "variant": "aurora",
+      "confidence": 0.98,
+      "evidence": [
+        "shape data used: multi_az",
+        "shape \"ArchAmazonAuroraAWS2024\" is \"amazon aurora\"",
+        "label \"MySQL\" names \"mysql\""
+      ],
+      "addresses": [
+        "aws_security_group.ledger",
+        "aws_db_subnet_group.ledger",
+        "aws_rds_cluster.ledger",
+        "aws_rds_cluster_instance.ledger"
+      ]
+    },
+    {
+      "shape_id": "intfn",
+      "label": "Internal handler",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "compute.function",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape data used: runtime",
+        "shape \"ArchAWSLambdaAWS2024\" is \"aws lambda\""
+      ],
+      "addresses": [
+        "aws_iam_role.internal_handler",
+        "aws_cloudwatch_log_group.internal_handler",
+        "aws_lambda_function.internal_handler",
+        "aws_security_group.internal_handler",
+        "aws_lb_target_group.public_alb_internal_handler",
+        "aws_iam_role_policy.internal_handler_access"
+      ]
+    },
+    {
+      "shape_id": "nlb",
+      "label": "Internal NLB",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "edge.load_balancer",
+      "cloud": "aws",
+      "variant": "network",
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"ResElasticLoadBalancingNetworkLoadBalancerAWS2024\" is \"network load balancer\"",
+        "label \"Internal NLB\" names \"nlb\""
+      ],
+      "addresses": [
+        "aws_security_group.internal_nlb",
+        "aws_lb.internal_nlb",
+        "aws_lb_listener.internal_nlb_tcp"
+      ]
+    },
+    {
+      "shape_id": "alb",
+      "label": "Public ALB\nHTTPS",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "edge.load_balancer",
+      "cloud": "aws",
+      "variant": "application",
+      "confidence": 0.98,
+      "evidence": [
+        "shape data used: public",
+        "shape \"ResElasticLoadBalancingApplicationLoadBalancerAWS2024\" is \"application load balancer\"",
+        "label \"Public ALB\" names \"alb\""
+      ],
+      "addresses": [
+        "aws_security_group.public_alb",
+        "aws_lb.public_alb",
+        "aws_lb_listener.public_alb_https",
+        "aws_lb_listener.public_alb_http"
+      ]
+    },
+    {
+      "shape_id": "api",
+      "label": "Public API",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "edge.api_gateway",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"ArchAmazonAPIGatewayAWS2024\" is \"amazon api gateway\""
+      ],
+      "addresses": [
+        "aws_apigatewayv2_api.public_api",
+        "aws_apigatewayv2_stage.public_api",
+        "aws_apigatewayv2_vpc_link.public_api"
+      ]
+    },
+    {
+      "shape_id": "ecr",
+      "label": "Images",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "devops.container_registry",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"ArchAmazonElasticContainerRegistryAWS2024\" is \"elastic container registry\""
+      ],
+      "addresses": [
+        "aws_ecr_repository.images"
+      ]
+    },
+    {
+      "shape_id": "key",
+      "label": "Ledger key",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "security.kms",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"ArchAWSKeyManagementServiceAWS2024\" is \"key management service\""
+      ],
+      "addresses": [
+        "aws_kms_key.ledger_key",
+        "aws_kms_alias.ledger_key"
+      ]
+    },
+    {
+      "shape_id": "exports",
+      "label": "Exports",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "storage.object",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"ArchAmazonSimpleStorageServiceAWS2024\" is \"amazon simple storage service\""
+      ],
+      "addresses": [
+        "aws_s3_bucket.exports",
+        "aws_s3_bucket_public_access_block.exports",
+        "aws_s3_bucket_ownership_controls.exports",
+        "aws_s3_bucket_versioning.exports",
+        "aws_s3_bucket_server_side_encryption_configuration.exports"
+      ]
+    },
+    {
+      "shape_id": "jobs",
+      "label": "Jobs\nFIFO",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "messaging.queue",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"ArchAmazonSimpleQueueServiceAWS2024\" is \"simple queue service\""
+      ],
+      "addresses": [
+        "aws_sqs_queue.jobs",
+        "aws_sqs_queue_policy.jobs"
+      ]
+    },
+    {
+      "shape_id": "alerts",
+      "label": "Alerts",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "messaging.topic",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"ArchAmazonSimpleNotificationServiceAWS2024\" is \"simple notification service\""
+      ],
+      "addresses": [
+        "aws_sns_topic.alerts"
+      ]
+    },
+    {
+      "shape_id": "exporter",
+      "label": "Exporter",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "compute.function",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"ArchAWSLambdaAWS2024\" is \"aws lambda\""
+      ],
+      "addresses": [
+        "aws_iam_role.exporter",
+        "aws_cloudwatch_log_group.exporter",
+        "aws_lambda_function.exporter",
+        "aws_iam_role_policy.exporter_access"
+      ]
+    },
+    {
+      "shape_id": "webhook",
+      "label": "Webhook",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "compute.function",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape data used: runtime",
+        "shape \"ArchAWSLambdaAWS2024\" is \"aws lambda\""
+      ],
+      "addresses": [
+        "aws_iam_role.webhook",
+        "aws_cloudwatch_log_group.webhook",
+        "aws_lambda_function.webhook",
+        "aws_lambda_function_url.webhook"
+      ]
+    },
+    {
+      "shape_id": "idem",
+      "label": "Idempotency",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "database.nosql",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"ArchAmazonDynamoDBAWS2024\" is \"dynamo db\""
+      ],
+      "addresses": [
+        "aws_dynamodb_table.idempotency"
+      ]
+    },
+    {
+      "shape_id": "dns",
+      "label": "Zone",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "edge.dns",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape data used: domain",
+        "shape \"ArchAmazonRoute53AWS2024\" is \"route53\"",
+        "label suggests scope.zone, but the icon wins"
+      ],
+      "addresses": [
+        "aws_route53_zone.zone"
+      ]
+    },
+    {
+      "shape_id": "stripe",
+      "label": "Stripe",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "security.secret",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"ArchAWSSecretsManagerAWS2024\" is \"aws secrets manager\""
+      ],
+      "addresses": [
+        "aws_secretsmanager_secret.stripe"
+      ]
+    },
+    {
+      "shape_id": "users",
+      "label": "Users",
+      "page_id": "p1",
+      "status": "actor",
+      "kind": "actor.user",
+      "cloud": null,
+      "variant": null,
+      "confidence": 0.8,
+      "evidence": [
+        "label \"Users\" names \"users\""
+      ],
+      "addresses": []
+    }
+  ],
+  "relations": [
+    {
+      "line_id": "l0",
+      "source_id": "users",
+      "target_id": "alb",
+      "status": "applied",
+      "verb": "ingress",
+      "direction": "as drawn",
+      "effects": [
+        "public entry point"
+      ],
+      "evidence": [
+        "\"Users\" ingress \"Public ALB\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l1",
+      "source_id": "users",
+      "target_id": "api",
+      "status": "applied",
+      "verb": "ingress",
+      "direction": "as drawn",
+      "effects": [
+        "public entry point"
+      ],
+      "evidence": [
+        "\"Users\" ingress \"Public API\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l2",
+      "source_id": "users",
+      "target_id": "bastion",
+      "status": "applied",
+      "verb": "ingress",
+      "direction": "as drawn",
+      "effects": [
+        "security group open to the internet on port 22"
+      ],
+      "evidence": [
+        "\"Users\" ingress \"Bastion\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l3",
+      "source_id": "users",
+      "target_id": "webhook",
+      "status": "applied",
+      "verb": "ingress",
+      "direction": "as drawn",
+      "effects": [
+        "Lambda function URL (IAM auth)"
+      ],
+      "evidence": [
+        "\"Users\" ingress \"Webhook\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l4",
+      "source_id": "alb",
+      "target_id": "intfn",
+      "status": "applied",
+      "verb": "routes",
+      "direction": "as drawn",
+      "effects": [
+        "Lambda target group with invoke permission"
+      ],
+      "evidence": [
+        "\"Public ALB\" routes \"Internal handler\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l5",
+      "source_id": "alb",
+      "target_id": "checkout",
+      "status": "applied",
+      "verb": "routes",
+      "direction": "as drawn",
+      "effects": [
+        "target group on port 8080"
+      ],
+      "evidence": [
+        "\"Public ALB\" routes \"Checkout\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l6",
+      "source_id": "nlb",
+      "target_id": "checkout",
+      "status": "applied",
+      "verb": "routes",
+      "direction": "as drawn",
+      "effects": [
+        "target group on port 8080"
+      ],
+      "evidence": [
+        "\"Internal NLB\" routes \"Checkout\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l7",
+      "source_id": "api",
+      "target_id": "intfn",
+      "status": "applied",
+      "verb": "routes",
+      "direction": "as drawn",
+      "effects": [
+        "API route ANY /orders/{proxy+}"
+      ],
+      "evidence": [
+        "\"Public API\" routes \"Internal handler\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l8",
+      "source_id": "api",
+      "target_id": "nlb",
+      "status": "applied",
+      "verb": "routes",
+      "direction": "as drawn",
+      "effects": [
+        "API route ANY /legacy/{proxy+}"
+      ],
+      "evidence": [
+        "\"Public API\" routes \"Internal NLB\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l9",
+      "source_id": "checkout",
+      "target_id": "ecr",
+      "status": "applied",
+      "verb": "pulls",
+      "direction": "as drawn",
+      "effects": [
+        "task pulls its image from the repository (execution role has ECR read access)"
+      ],
+      "evidence": [
+        "\"Checkout\" pulls \"Images\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l10",
+      "source_id": "eks",
+      "target_id": "ecr",
+      "status": "applied",
+      "verb": "pulls",
+      "direction": "as drawn",
+      "effects": [
+        "EKS nodes can pull from ECR (AmazonEC2ContainerRegistryReadOnly)"
+      ],
+      "evidence": [
+        "\"Platform\" pulls \"Images\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l11",
+      "source_id": "eks",
+      "target_id": "ledger",
+      "status": "applied",
+      "verb": "connects",
+      "direction": "as drawn",
+      "effects": [
+        "security group: Platform may reach Ledger on port 3306"
+      ],
+      "evidence": [
+        "\"Platform\" connects \"Ledger\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l12",
+      "source_id": "checkout",
+      "target_id": "ledger",
+      "status": "applied",
+      "verb": "connects",
+      "direction": "as drawn",
+      "effects": [
+        "security group: Checkout may reach Ledger on port 3306"
+      ],
+      "evidence": [
+        "\"Checkout\" connects \"Ledger\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l13",
+      "source_id": "checkout",
+      "target_id": "idem",
+      "status": "applied",
+      "verb": "uses",
+      "direction": "as drawn",
+      "effects": [
+        "IAM: Checkout may readwrite Idempotency"
+      ],
+      "evidence": [
+        "\"Checkout\" uses \"Idempotency\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l14",
+      "source_id": "checkout",
+      "target_id": "stripe",
+      "status": "applied",
+      "verb": "uses",
+      "direction": "as drawn",
+      "effects": [
+        "IAM: Checkout may read Stripe"
+      ],
+      "evidence": [
+        "\"Checkout\" uses \"Stripe\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l15",
+      "source_id": "ledger",
+      "target_id": "key",
+      "status": "applied",
+      "verb": "encrypts",
+      "direction": "as drawn",
+      "effects": [
+        "encrypted with Ledger key"
+      ],
+      "evidence": [
+        "\"Ledger\" encrypts \"Ledger key\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l16",
+      "source_id": "exports",
+      "target_id": "key",
+      "status": "applied",
+      "verb": "encrypts",
+      "direction": "as drawn",
+      "effects": [
+        "encrypted with Ledger key"
+      ],
+      "evidence": [
+        "\"Exports\" encrypts \"Ledger key\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l17",
+      "source_id": "jobs",
+      "target_id": "key",
+      "status": "applied",
+      "verb": "encrypts",
+      "direction": "as drawn",
+      "effects": [
+        "encrypted with Ledger key"
+      ],
+      "evidence": [
+        "\"Jobs\" encrypts \"Ledger key\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l18",
+      "source_id": "alerts",
+      "target_id": "key",
+      "status": "applied",
+      "verb": "encrypts",
+      "direction": "as drawn",
+      "effects": [
+        "encrypted with Ledger key"
+      ],
+      "evidence": [
+        "\"Alerts\" encrypts \"Ledger key\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l19",
+      "source_id": "exporter",
+      "target_id": "exports",
+      "status": "applied",
+      "verb": "uses",
+      "direction": "as drawn",
+      "effects": [
+        "IAM: Exporter may write Exports"
+      ],
+      "evidence": [
+        "\"Exporter\" uses \"Exports\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l20",
+      "source_id": "intfn",
+      "target_id": "jobs",
+      "status": "applied",
+      "verb": "uses",
+      "direction": "as drawn",
+      "effects": [
+        "IAM: Internal handler may write Jobs"
+      ],
+      "evidence": [
+        "\"Internal handler\" uses \"Jobs\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l21",
+      "source_id": "alerts",
+      "target_id": "jobs",
+      "status": "applied",
+      "verb": "subscribes",
+      "direction": "as drawn",
+      "effects": [
+        "SNS to SQS subscription and queue policy"
+      ],
+      "evidence": [
+        "\"Alerts\" subscribes \"Jobs\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l22",
+      "source_id": "jobs",
+      "target_id": "exporter",
+      "status": "applied",
+      "verb": "triggers",
+      "direction": "as drawn",
+      "effects": [
+        "event source mapping, visibility timeout raised to 180s"
+      ],
+      "evidence": [
+        "\"Jobs\" triggers \"Exporter\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l23",
+      "source_id": "intfn",
+      "target_id": "alerts",
+      "status": "applied",
+      "verb": "uses",
+      "direction": "as drawn",
+      "effects": [
+        "IAM: Internal handler may write Alerts"
+      ],
+      "evidence": [
+        "\"Internal handler\" uses \"Alerts\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l24",
+      "source_id": "dns",
+      "target_id": "alb",
+      "status": "applied",
+      "verb": "alias",
+      "direction": "as drawn",
+      "effects": [
+        "Route 53 A record"
+      ],
+      "evidence": [
+        "\"Zone\" alias \"Public ALB\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l25",
+      "source_id": "dns",
+      "target_id": "bastion",
+      "status": "applied",
+      "verb": "alias",
+      "direction": "as drawn",
+      "effects": [
+        "Route 53 A record"
+      ],
+      "evidence": [
+        "\"Zone\" alias \"Bastion\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l26",
+      "source_id": "dns",
+      "target_id": "api",
+      "status": "unsupported",
+      "verb": "alias",
+      "direction": "as drawn",
+      "effects": [],
+      "evidence": [
+        "\"Zone\" alias \"Public API\" (as drawn)",
+        "DNS records for edge.api_gateway need a custom domain setup that is not generated"
+      ]
+    },
+    {
+      "line_id": "l27",
+      "source_id": "checkout",
+      "target_id": "nat",
+      "status": "applied",
+      "verb": "egress",
+      "direction": "as drawn",
+      "effects": [
+        "outbound traffic path, no extra resources needed"
+      ],
+      "evidence": [
+        "\"Checkout\" egress \"NAT\" (as drawn)"
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "level": "info",
+      "code": "function-stub",
+      "message": "\"Internal handler\" deploys a starter handler from functions/internal_handler. Replace it with your code",
+      "shape_id": "intfn",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "function-stub",
+      "message": "\"Exporter\" deploys a starter handler from functions/exporter. Replace it with your code",
+      "shape_id": "exporter",
+      "page_id": "p1"
+    },
+    {
+      "level": "warning",
+      "code": "iam-auth",
+      "message": "\"Webhook\" gets a function URL that requires IAM auth. Put an API gateway in front for public access",
+      "shape_id": "webhook",
+      "page_id": "p1"
+    },
+    {
+      "level": "warning",
+      "code": "unsupported-connection",
+      "message": "Connector \"Zone\" alias \"Public API\" was not wired: DNS records for edge.api_gateway need a custom domain setup that is not generated",
+      "shape_id": null,
+      "page_id": null
+    }
+  ]
+}

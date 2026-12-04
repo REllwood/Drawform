@@ -1,0 +1,876 @@
+{
+ "id": "00000000-0000-4000-8000-000000000000",
+ "title": "AWS coverage",
+ "product": "lucidchart",
+ "pages": [
+  {
+   "id": "p1",
+   "title": "Coverage",
+   "index": 0,
+   "customData": [],
+   "items": {
+    "shapes": [
+     {
+      "id": "region",
+      "class": "RegionAWS2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "eu-west-1"
+       }
+      ],
+      "customData": [],
+      "linkedData": [],
+      "contains": {
+       "shapes": [
+        "vpc"
+       ],
+       "lines": [],
+       "groups": []
+      }
+     },
+     {
+      "id": "vpc",
+      "class": "VirtualPrivateCloudVPCAWS2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Core"
+       }
+      ],
+      "customData": [],
+      "linkedData": [],
+      "contains": {
+       "shapes": [
+        "pa",
+        "pb",
+        "xa",
+        "xb"
+       ],
+       "lines": [],
+       "groups": []
+      }
+     },
+     {
+      "id": "pa",
+      "class": "PublicSubnetAWS2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Public A"
+       }
+      ],
+      "customData": [],
+      "linkedData": [],
+      "contains": {
+       "shapes": [
+        "nat",
+        "bastion",
+        "alb"
+       ],
+       "lines": [],
+       "groups": []
+      }
+     },
+     {
+      "id": "pb",
+      "class": "PublicSubnetAWS2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Public B"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "xa",
+      "class": "PrivateSubnetAWS2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Private A"
+       }
+      ],
+      "customData": [],
+      "linkedData": [],
+      "contains": {
+       "shapes": [
+        "checkout",
+        "eks",
+        "nlb"
+       ],
+       "lines": [],
+       "groups": []
+      }
+     },
+     {
+      "id": "xb",
+      "class": "PrivateSubnetAWS2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Private B"
+       }
+      ],
+      "customData": [],
+      "linkedData": [],
+      "contains": {
+       "shapes": [
+        "ledger",
+        "intfn"
+       ],
+       "lines": [],
+       "groups": []
+      }
+     },
+     {
+      "id": "nat",
+      "class": "ResAmazonVPCNATGatewayAWS2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "NAT"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "bastion",
+      "class": "ArchAmazonEC2AWS2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Bastion"
+       },
+       {
+        "label": "Text",
+        "text": "t4g.nano"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "checkout",
+      "class": "ArchAWSFargateAWS2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Checkout"
+       }
+      ],
+      "customData": [
+       {
+        "key": "port",
+        "value": "8080"
+       },
+       {
+        "key": "image",
+        "value": "nginx:1.27"
+       }
+      ],
+      "linkedData": []
+     },
+     {
+      "id": "eks",
+      "class": "ArchAmazonElasticKubernetesServiceAWS2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Platform"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "ledger",
+      "class": "ArchAmazonAuroraAWS2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Ledger"
+       },
+       {
+        "label": "Text",
+        "text": "MySQL"
+       }
+      ],
+      "customData": [
+       {
+        "key": "multi_az",
+        "value": "true"
+       }
+      ],
+      "linkedData": []
+     },
+     {
+      "id": "intfn",
+      "class": "ArchAWSLambdaAWS2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Internal handler"
+       }
+      ],
+      "customData": [
+       {
+        "key": "runtime",
+        "value": "nodejs"
+       }
+      ],
+      "linkedData": []
+     },
+     {
+      "id": "nlb",
+      "class": "ResElasticLoadBalancingNetworkLoadBalancerAWS2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Internal NLB"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "alb",
+      "class": "ResElasticLoadBalancingApplicationLoadBalancerAWS2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Public ALB"
+       },
+       {
+        "label": "Text",
+        "text": "HTTPS"
+       }
+      ],
+      "customData": [
+       {
+        "key": "public",
+        "value": "true"
+       }
+      ],
+      "linkedData": []
+     },
+     {
+      "id": "api",
+      "class": "ArchAmazonAPIGatewayAWS2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Public API"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "ecr",
+      "class": "ArchAmazonElasticContainerRegistryAWS2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Images"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "key",
+      "class": "ArchAWSKeyManagementServiceAWS2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Ledger key"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "exports",
+      "class": "ArchAmazonSimpleStorageServiceAWS2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Exports"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "jobs",
+      "class": "ArchAmazonSimpleQueueServiceAWS2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Jobs"
+       },
+       {
+        "label": "Text",
+        "text": "FIFO"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "alerts",
+      "class": "ArchAmazonSimpleNotificationServiceAWS2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Alerts"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "exporter",
+      "class": "ArchAWSLambdaAWS2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Exporter"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "webhook",
+      "class": "ArchAWSLambdaAWS2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Webhook"
+       }
+      ],
+      "customData": [
+       {
+        "key": "runtime",
+        "value": "go"
+       }
+      ],
+      "linkedData": []
+     },
+     {
+      "id": "idem",
+      "class": "ArchAmazonDynamoDBAWS2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Idempotency"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "dns",
+      "class": "ArchAmazonRoute53AWS2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Zone"
+       }
+      ],
+      "customData": [
+       {
+        "key": "domain",
+        "value": "example.net"
+       }
+      ],
+      "linkedData": []
+     },
+     {
+      "id": "stripe",
+      "class": "ArchAWSSecretsManagerAWS2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Stripe"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "users",
+      "class": "",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Users"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     }
+    ],
+    "lines": [
+     {
+      "id": "l0",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "users"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "alb"
+      },
+      "textAreas": [],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l1",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "users"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "api"
+      },
+      "textAreas": [],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l2",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "users"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "bastion"
+      },
+      "textAreas": [
+       {
+        "label": "t0",
+        "text": ":22"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l3",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "users"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "webhook"
+      },
+      "textAreas": [],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l4",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "alb"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "intfn"
+      },
+      "textAreas": [
+       {
+        "label": "t0",
+        "text": "/internal/*"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l5",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "alb"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "checkout"
+      },
+      "textAreas": [],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l6",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "nlb"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "checkout"
+      },
+      "textAreas": [
+       {
+        "label": "t0",
+        "text": ":8080"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l7",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "api"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "intfn"
+      },
+      "textAreas": [
+       {
+        "label": "t0",
+        "text": "/orders/*"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l8",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "api"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "nlb"
+      },
+      "textAreas": [
+       {
+        "label": "t0",
+        "text": "/legacy/*"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l9",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "checkout"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "ecr"
+      },
+      "textAreas": [],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l10",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "eks"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "ecr"
+      },
+      "textAreas": [],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l11",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "eks"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "ledger"
+      },
+      "textAreas": [],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l12",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "checkout"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "ledger"
+      },
+      "textAreas": [],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l13",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "checkout"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "idem"
+      },
+      "textAreas": [],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l14",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "checkout"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "stripe"
+      },
+      "textAreas": [
+       {
+        "label": "t0",
+        "text": "reads"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l15",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "ledger"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "key"
+      },
+      "textAreas": [],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l16",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "exports"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "key"
+      },
+      "textAreas": [],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l17",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "jobs"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "key"
+      },
+      "textAreas": [],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l18",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "alerts"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "key"
+      },
+      "textAreas": [],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l19",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "exporter"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "exports"
+      },
+      "textAreas": [
+       {
+        "label": "t0",
+        "text": "writes"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l20",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "intfn"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "jobs"
+      },
+      "textAreas": [
+       {
+        "label": "t0",
+        "text": "sends"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l21",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "alerts"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "jobs"
+      },
+      "textAreas": [],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l22",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "jobs"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "exporter"
+      },
+      "textAreas": [],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l23",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "intfn"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "alerts"
+      },
+      "textAreas": [
+       {
+        "label": "t0",
+        "text": "publish"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l24",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "dns"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "alb"
+      },
+      "textAreas": [],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l25",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "dns"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "bastion"
+      },
+      "textAreas": [
+       {
+        "label": "t0",
+        "text": "ssh.example.net"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l26",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "dns"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "api"
+      },
+      "textAreas": [
+       {
+        "label": "t0",
+        "text": "api.example.net"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l27",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "checkout"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "nat"
+      },
+      "textAreas": [],
+      "customData": [],
+      "linkedData": []
+     }
+    ],
+    "groups": [],
+    "layers": []
+   }
+  }
+ ],
+ "data": {
+  "collections": []
+ }
+}
