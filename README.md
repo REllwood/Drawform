@@ -38,7 +38,7 @@ cd infra && terraform init && terraform plan
 |---|---|---|
 | **CSV of shape data** (recommended) | Lucidchart: File, Export, CSV of Shape Data | Yes, from the "Contained By" column |
 | **Lucid REST API** | `drawform fetch <document id or URL>` or `--lucid-document`, with `LUCID_API_KEY` set | Only from containers that report their contents |
-| **In-app JSON export** | File, Export, JSON | Same as the API |
+| **In-app JSON export** | File, Export, JSON | From containers that list their contents (Lucid's AWS group shapes do) |
 | **Standard Import** (`.lucid` or `document.json`) | Files you build for Lucid's import API | Yes, from bounding boxes |
 
 The Lucid API and JSON export carry no positions, so drawform cannot tell that an instance is drawn inside a subnet unless the container lists its contents. When that information is missing, drawform says so in the report. Use the CSV export, or add `parent=<container label>` shape data to each resource.
@@ -190,14 +190,15 @@ Region and version values are checked, and values that are not a real region cod
 
 What has been checked:
 
+- A diagram built in Lucidchart's free plan with Lucid's own AWS shapes, exported as JSON and as CSV, gives identical Terraform from both files, with every shape and connector read. It confirmed that the JSON export uses the same class names as Lucid's Standard Import format (for example `ArchAmazonEC2AWS2024`) and that Lucid's AWS VPC and subnet shapes list their contents. The two files are in `tests/fixtures/lucid-export`.
+
 - Nine diagrams pass `terraform validate` against hashicorp/aws 6.75.0, hashicorp/google 8.12.0 and hashicorp/azurerm 5.16.0, plus `terraform fmt -check`: the three in `examples/`, a coverage diagram per cloud that uses every supported service and connector, and a diagram per cloud with no network drawn at all. Their exact output is pinned in `tests/golden`.
 - The icon matcher is tested against the class names in Lucid's Standard Import documentation (AWS 2024, Azure 2021 and 2024, GCP 2021), internal names seen in Lucid's Visio exports (AWS 2017, 2019, 2021) and the names in real CSV exports.
 
 What has not been checked:
 
 - No resources have been created with `terraform apply`. Validation proves the configuration matches the provider schemas, not that a cloud API accepts every value.
-- The shape class that the REST API reports for cloud icons is not documented by Lucid and no public sample was found. Matching splits class names into words, so it should cope with the usual patterns, but test with one of your own documents and check the report.
-- drawform has not been run on a real customer diagram yet. The examples are written from Lucid's documented formats.
+- Only one real export has been tested, and it uses AWS shapes. Azure and Google Cloud class names come from Lucid's documentation and its Visio exports, not from a real JSON export. Run one of your own documents through `drawform analyse` and check the report.
 
 Known limits:
 

@@ -1,0 +1,309 @@
+{
+  "title": "Shop orders",
+  "source_format": "lucid-api",
+  "clouds": [
+    "aws"
+  ],
+  "summary": {
+    "infos": 1,
+    "lines_applied": 6,
+    "shapes_actor": 1,
+    "shapes_resource": 9,
+    "warnings": 2
+  },
+  "shapes": [
+    {
+      "shape_id": "SyASDrRCPCT3",
+      "label": "Virtual private cloud (VPC)",
+      "page_id": "0_0",
+      "status": "resource",
+      "kind": "network.vpc",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"VirtualPrivateCloudVPCAWS2024\" is \"virtual private cloud vpc\"",
+        "label \"Virtual private cloud (VPC)\" names \"virtual private cloud vpc\""
+      ],
+      "addresses": [
+        "aws_vpc.virtual_private_cloud_vpc"
+      ]
+    },
+    {
+      "shape_id": "nzASip0mRXfR",
+      "label": "Public subnet",
+      "page_id": "0_0",
+      "status": "resource",
+      "kind": "network.subnet",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"PublicSubnetAWS2024\" is \"public subnet\"",
+        "label \"Public subnet\" names \"public subnet\""
+      ],
+      "addresses": [
+        "aws_subnet.public_subnet"
+      ]
+    },
+    {
+      "shape_id": "yzAS8a-2n7JE",
+      "label": "Private subnet",
+      "page_id": "0_0",
+      "status": "resource",
+      "kind": "network.subnet",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"PrivateSubnetAWS2024\" is \"private subnet\"",
+        "label \"Private subnet\" names \"private subnet\""
+      ],
+      "addresses": [
+        "aws_subnet.private_subnet"
+      ]
+    },
+    {
+      "shape_id": "OzAS5Kn3u9PV",
+      "label": "Application Load Balancer",
+      "page_id": "0_0",
+      "status": "resource",
+      "kind": "edge.load_balancer",
+      "cloud": "aws",
+      "variant": "application",
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"ResElasticLoadBalancingApplicationLoadBalancerAWS2024\" is \"application load balancer\"",
+        "label \"Application Load Balancer\" names \"application load balancer\""
+      ],
+      "addresses": [
+        "aws_security_group.application_load_balancer",
+        "aws_lb.application_load_balancer",
+        "aws_lb_listener.application_load_balancer_http"
+      ]
+    },
+    {
+      "shape_id": "UzASl.-0EqFg",
+      "label": "Amazon EC2",
+      "page_id": "0_0",
+      "status": "resource",
+      "kind": "compute.vm",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"ArchAmazonEC2AWS2024\" is \"amazon ec2\"",
+        "label \"Amazon EC2\" names \"amazon ec2\""
+      ],
+      "addresses": [
+        "aws_iam_role.amazon_ec2",
+        "aws_iam_instance_profile.amazon_ec2",
+        "aws_security_group.amazon_ec2",
+        "aws_instance.amazon_ec2",
+        "aws_lb_target_group.application_load_balancer_amazon_ec2",
+        "aws_iam_role_policy.amazon_ec2_access"
+      ]
+    },
+    {
+      "shape_id": "ZzASquGLXSaY",
+      "label": "Amazon RDS",
+      "page_id": "0_0",
+      "status": "resource",
+      "kind": "database.sql",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"ArchAmazonRDSAWS2024\" is \"amazon rds\"",
+        "label \"Amazon RDS\" names \"amazon rds\""
+      ],
+      "addresses": [
+        "aws_security_group.amazon_rds",
+        "aws_db_subnet_group.amazon_rds",
+        "aws_db_instance.amazon_rds"
+      ]
+    },
+    {
+      "shape_id": "-zASNSIFzIHC",
+      "label": "Amazon Simple Queue Service (Amazon SQS)",
+      "page_id": "0_0",
+      "status": "resource",
+      "kind": "messaging.queue",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"ArchAmazonSimpleQueueServiceAWS2024\" is \"simple queue service\"",
+        "label \"Amazon Simple Queue Service (Amazon SQS)\" names \"simple queue service\""
+      ],
+      "addresses": [
+        "aws_sqs_queue.amazon_simple_queue_service_amazon_sqs"
+      ]
+    },
+    {
+      "shape_id": "bAASUfa7LZM2",
+      "label": "AWS Lambda",
+      "page_id": "0_0",
+      "status": "resource",
+      "kind": "compute.function",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"ArchAWSLambdaAWS2024\" is \"aws lambda\"",
+        "label \"AWS Lambda\" names \"aws lambda\""
+      ],
+      "addresses": [
+        "aws_iam_role.aws_lambda",
+        "aws_cloudwatch_log_group.aws_lambda",
+        "aws_lambda_function.aws_lambda",
+        "aws_iam_role_policy.aws_lambda_access"
+      ]
+    },
+    {
+      "shape_id": "lAASXRcSGS96",
+      "label": "Amazon Simple Storage Service (Amazon S3)",
+      "page_id": "0_0",
+      "status": "resource",
+      "kind": "storage.object",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"ArchAmazonSimpleStorageServiceAWS2024\" is \"amazon simple storage service\"",
+        "label \"Amazon Simple Storage Service (Amazon S3)\" names \"amazon simple storage service\""
+      ],
+      "addresses": [
+        "aws_s3_bucket.amazon_simple_storage_service_amazon_s3",
+        "aws_s3_bucket_public_access_block.amazon_simple_storage_service_amazon_s3",
+        "aws_s3_bucket_ownership_controls.amazon_simple_storage_service_amazon_s3",
+        "aws_s3_bucket_versioning.amazon_simple_storage_service_amazon_s3",
+        "aws_s3_bucket_server_side_encryption_configuration.amazon_simple_storage_service_amazon_s3"
+      ]
+    },
+    {
+      "shape_id": "vAASTecvePEB",
+      "label": "Users",
+      "page_id": "0_0",
+      "status": "actor",
+      "kind": "actor.user",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"ResUsers48LightAWS2024\" is \"users\"",
+        "label \"Users\" names \"users\""
+      ],
+      "addresses": []
+    }
+  ],
+  "relations": [
+    {
+      "line_id": "ZBASpbUHR6h3",
+      "source_id": "vAASTecvePEB",
+      "target_id": "OzAS5Kn3u9PV",
+      "status": "applied",
+      "verb": "ingress",
+      "direction": "as drawn",
+      "effects": [
+        "public entry point"
+      ],
+      "evidence": [
+        "\"Users\" ingress \"Application Load Balancer\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "nCAS~.nT47HV",
+      "source_id": "OzAS5Kn3u9PV",
+      "target_id": "UzASl.-0EqFg",
+      "status": "applied",
+      "verb": "routes",
+      "direction": "as drawn",
+      "effects": [
+        "target group on port 80"
+      ],
+      "evidence": [
+        "\"Application Load Balancer\" routes \"Amazon EC2\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "RCAS9L5blqoK",
+      "source_id": "UzASl.-0EqFg",
+      "target_id": "-zASNSIFzIHC",
+      "status": "applied",
+      "verb": "uses",
+      "direction": "as drawn",
+      "effects": [
+        "IAM: Amazon EC2 may readwrite Amazon Simple Queue Service (Amazon SQS)"
+      ],
+      "evidence": [
+        "\"Amazon EC2\" uses \"Amazon Simple Queue Service (Amazon SQS)\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "-CASrLnU2v4E",
+      "source_id": "-zASNSIFzIHC",
+      "target_id": "bAASUfa7LZM2",
+      "status": "applied",
+      "verb": "triggers",
+      "direction": "as drawn",
+      "effects": [
+        "event source mapping, visibility timeout raised to 180s"
+      ],
+      "evidence": [
+        "\"Amazon Simple Queue Service (Amazon SQS)\" triggers \"AWS Lambda\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "lDASe-TE8-yc",
+      "source_id": "bAASUfa7LZM2",
+      "target_id": "lAASXRcSGS96",
+      "status": "applied",
+      "verb": "uses",
+      "direction": "as drawn",
+      "effects": [
+        "IAM: AWS Lambda may readwrite Amazon Simple Storage Service (Amazon S3)"
+      ],
+      "evidence": [
+        "\"AWS Lambda\" uses \"Amazon Simple Storage Service (Amazon S3)\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "kEASAyrWo-~2",
+      "source_id": "UzASl.-0EqFg",
+      "target_id": "ZzASquGLXSaY",
+      "status": "applied",
+      "verb": "connects",
+      "direction": "arrow points from the resource to its user",
+      "effects": [
+        "security group: Amazon EC2 may reach Amazon RDS on port 5432"
+      ],
+      "evidence": [
+        "\"Amazon EC2\" connects \"Amazon RDS\" (arrow points from the resource to its user)"
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "level": "warning",
+      "code": "added-subnet",
+      "message": "\"Amazon RDS\" must span two availability zones but the diagram shows one, so a second private subnet was added",
+      "shape_id": "ZzASquGLXSaY",
+      "page_id": "0_0"
+    },
+    {
+      "level": "info",
+      "code": "function-stub",
+      "message": "\"AWS Lambda\" deploys a starter handler from functions/aws_lambda. Replace it with your code",
+      "shape_id": "bAASUfa7LZM2",
+      "page_id": "0_0"
+    },
+    {
+      "level": "warning",
+      "code": "added-subnet",
+      "message": "\"Application Load Balancer\" must span two availability zones but the diagram shows one, so a second public subnet was added",
+      "shape_id": "OzAS5Kn3u9PV",
+      "page_id": "0_0"
+    }
+  ]
+}

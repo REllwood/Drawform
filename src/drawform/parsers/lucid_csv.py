@@ -31,6 +31,7 @@ from ..model import Diagram, Group, Line, Page, Shape
 _STANDARD = {
     "id", "name", "shape library", "page id", "contained by", "group", "line source",
     "line destination", "source arrow", "destination arrow", "status", "comments",
+    "notes", "shape id",
 }
 _TEXT_AREA = re.compile(r"^text area \d+$", re.IGNORECASE)
 _GROUP_NAME = re.compile(r"^group( \d+)?$", re.IGNORECASE)
