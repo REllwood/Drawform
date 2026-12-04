@@ -1,0 +1,610 @@
+{
+  "title": "Orders API",
+  "source_format": "lucid-api",
+  "clouds": [
+    "gcp"
+  ],
+  "summary": {
+    "infos": 4,
+    "lines_applied": 15,
+    "shapes_actor": 1,
+    "shapes_resource": 17,
+    "shapes_scope": 2,
+    "warnings": 1
+  },
+  "shapes": [
+    {
+      "shape_id": "gcloud",
+      "label": "Google Cloud",
+      "page_id": "p1",
+      "status": "scope",
+      "kind": "scope.cloud",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"GCP2021GoogleCloudLogoContainer\" is \"google cloud\"",
+        "label \"Google Cloud\" names \"google cloud\""
+      ],
+      "addresses": []
+    },
+    {
+      "shape_id": "region",
+      "label": "europe-west2",
+      "page_id": "p1",
+      "status": "scope",
+      "kind": "scope.region",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"GCP2021ContainerRegion\" is \"region\""
+      ],
+      "addresses": []
+    },
+    {
+      "shape_id": "vpc",
+      "label": "VPC network",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "network.vpc",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.8,
+      "evidence": [
+        "label \"VPC network\" names \"vpc network\""
+      ],
+      "addresses": [
+        "google_compute_network.vpc_network"
+      ]
+    },
+    {
+      "shape_id": "subnet",
+      "label": "app-subnet",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "network.subnet",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape data used: cidr",
+        "shape \"GCP2021ContainerSubNetwork\" is \"subnetwork\"",
+        "label \"app-subnet\" names \"subnet\""
+      ],
+      "addresses": [
+        "google_compute_subnetwork.app_subnet"
+      ]
+    },
+    {
+      "shape_id": "api",
+      "label": "Orders API",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "compute.container_service",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape data used: image",
+        "shape \"GCP2021CloudRunIcon\" is \"cloud run\""
+      ],
+      "addresses": [
+        "google_service_account.orders_api",
+        "google_cloud_run_v2_service.orders_api",
+        "google_cloud_run_v2_service_iam_member.orders_api_public",
+        "google_project_iam_member.orders_api_cloudsql_client",
+        "google_project_iam_member.orders_api_cloudsql_instanceuser",
+        "google_project_iam_member.orders_api_datastore_user"
+      ]
+    },
+    {
+      "shape_id": "worker",
+      "label": "Batch worker",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "compute.vm",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape data used: instance_type",
+        "shape \"GCP2021ComputeEngineIcon\" is \"compute engine\""
+      ],
+      "addresses": [
+        "google_service_account.batch_worker",
+        "google_compute_instance.batch_worker",
+        "google_project_iam_member.batch_worker_cloudsql_client",
+        "google_project_iam_member.batch_worker_cloudsql_instanceuser"
+      ]
+    },
+    {
+      "shape_id": "cache",
+      "label": "Cache",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "database.cache",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"GCP2021MemorystoreIcon\" is \"memorystore\"",
+        "label \"Cache\" names \"cache\""
+      ],
+      "addresses": [
+        "google_redis_instance.cache"
+      ]
+    },
+    {
+      "shape_id": "nat",
+      "label": "Cloud NAT",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "network.nat_gateway",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"GCP2021CloudNATIcon\" is \"cloud nat\"",
+        "label \"Cloud NAT\" names \"cloud nat\""
+      ],
+      "addresses": [
+        "google_compute_router.cloud_nat",
+        "google_compute_router_nat.cloud_nat"
+      ]
+    },
+    {
+      "shape_id": "db",
+      "label": "Orders DB\nPostgreSQL",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "database.sql",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape data used: multi_az",
+        "shape \"GCP2021CloudSQLIcon\" is \"cloud sql\"",
+        "label \"Orders DB\" names \"db\""
+      ],
+      "addresses": [
+        "google_sql_database_instance.orders_db",
+        "google_sql_database.orders_db"
+      ]
+    },
+    {
+      "shape_id": "events",
+      "label": "Order events",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "messaging.topic",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"GCP2021PubsubIcon\" is \"pubsub\""
+      ],
+      "addresses": [
+        "google_pubsub_topic.order_events"
+      ]
+    },
+    {
+      "shape_id": "mailer",
+      "label": "Receipt mailer",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "compute.function",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"GCP2021CloudFunctionsIcon\" is \"cloud functions\""
+      ],
+      "addresses": [
+        "google_service_account.receipt_mailer",
+        "google_cloudfunctions2_function.receipt_mailer",
+        "google_storage_bucket_object.receipt_mailer",
+        "google_project_iam_member.receipt_mailer_eventarc_eventreceiver"
+      ]
+    },
+    {
+      "shape_id": "receipts",
+      "label": "Receipts",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "storage.object",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"GCP2021CloudStorageIcon\" is \"cloud storage\""
+      ],
+      "addresses": [
+        "google_storage_bucket.receipts"
+      ]
+    },
+    {
+      "shape_id": "web",
+      "label": "Web assets",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "storage.object",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"GCP2021CloudStorageIcon\" is \"cloud storage\""
+      ],
+      "addresses": [
+        "google_storage_bucket.web_assets"
+      ]
+    },
+    {
+      "shape_id": "secret",
+      "label": "Stripe key",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "security.secret",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"GCP2021SecretManagerIcon\" is \"secret manager\""
+      ],
+      "addresses": [
+        "google_secret_manager_secret.stripe_key"
+      ]
+    },
+    {
+      "shape_id": "sessions",
+      "label": "Sessions",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "database.nosql",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"GCP2021FirestoreIcon\" is \"firestore\""
+      ],
+      "addresses": [
+        "google_firestore_database.sessions"
+      ]
+    },
+    {
+      "shape_id": "images",
+      "label": "Images",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "devops.container_registry",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"GCP2021ArtifactRegistryIcon\" is \"artifact registry\""
+      ],
+      "addresses": [
+        "google_artifact_registry_repository.images"
+      ]
+    },
+    {
+      "shape_id": "lb",
+      "label": "Public LB",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "edge.load_balancer",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"GCP2021CloudLoadBalancingIcon\" is \"cloud load balancing\"",
+        "label \"Public LB\" names \"lb\""
+      ],
+      "addresses": [
+        "google_compute_global_address.public_lb",
+        "google_compute_url_map.public_lb",
+        "google_compute_target_http_proxy.public_lb",
+        "google_compute_global_forwarding_rule.public_lb"
+      ]
+    },
+    {
+      "shape_id": "cdn",
+      "label": "Static CDN",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "edge.cdn",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"GCP2021CloudCDNIcon\" is \"cloud cdn\"",
+        "label \"Static CDN\" names \"cdn\""
+      ],
+      "addresses": [
+        "google_compute_global_address.static_cdn",
+        "google_compute_url_map.static_cdn",
+        "google_compute_target_http_proxy.static_cdn",
+        "google_compute_global_forwarding_rule.static_cdn"
+      ]
+    },
+    {
+      "shape_id": "dns",
+      "label": "orders.example.com",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "edge.dns",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"GCP2021CloudDNSIcon\" is \"cloud dns\""
+      ],
+      "addresses": [
+        "google_dns_managed_zone.orders_example_com"
+      ]
+    },
+    {
+      "shape_id": "users",
+      "label": "Users",
+      "page_id": "p1",
+      "status": "actor",
+      "kind": "actor.user",
+      "cloud": null,
+      "variant": null,
+      "confidence": 0.8,
+      "evidence": [
+        "label \"Users\" names \"users\""
+      ],
+      "addresses": []
+    }
+  ],
+  "relations": [
+    {
+      "line_id": "l1",
+      "source_id": "users",
+      "target_id": "dns",
+      "status": "applied",
+      "verb": "ingress",
+      "direction": "as drawn",
+      "effects": [
+        "public entry point"
+      ],
+      "evidence": [
+        "\"Users\" ingress \"orders.example.com\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l2",
+      "source_id": "dns",
+      "target_id": "lb",
+      "status": "applied",
+      "verb": "alias",
+      "direction": "as drawn",
+      "effects": [
+        "Cloud DNS A record"
+      ],
+      "evidence": [
+        "\"orders.example.com\" alias \"Public LB\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l3",
+      "source_id": "dns",
+      "target_id": "cdn",
+      "status": "applied",
+      "verb": "alias",
+      "direction": "as drawn",
+      "effects": [
+        "Cloud DNS A record"
+      ],
+      "evidence": [
+        "\"orders.example.com\" alias \"Static CDN\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l4",
+      "source_id": "lb",
+      "target_id": "api",
+      "status": "applied",
+      "verb": "routes",
+      "direction": "as drawn",
+      "effects": [
+        "load balancer backend google_compute_backend_service.public_lb_orders_api"
+      ],
+      "evidence": [
+        "\"Public LB\" routes \"Orders API\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l5",
+      "source_id": "cdn",
+      "target_id": "web",
+      "status": "applied",
+      "verb": "origin",
+      "direction": "as drawn",
+      "effects": [
+        "Cloud CDN backend bucket"
+      ],
+      "evidence": [
+        "\"Static CDN\" origin \"Web assets\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l6",
+      "source_id": "api",
+      "target_id": "db",
+      "status": "applied",
+      "verb": "connects",
+      "direction": "as drawn",
+      "effects": [
+        "Cloud SQL client role and IAM database user"
+      ],
+      "evidence": [
+        "\"Orders API\" connects \"Orders DB\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l7",
+      "source_id": "api",
+      "target_id": "cache",
+      "status": "applied",
+      "verb": "connects",
+      "direction": "as drawn",
+      "effects": [
+        "reaches Memorystore over the VPC"
+      ],
+      "evidence": [
+        "\"Orders API\" connects \"Cache\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l8",
+      "source_id": "api",
+      "target_id": "events",
+      "status": "applied",
+      "verb": "uses",
+      "direction": "as drawn",
+      "effects": [
+        "IAM roles/pubsub.publisher for Orders API"
+      ],
+      "evidence": [
+        "\"Orders API\" uses \"Order events\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l9",
+      "source_id": "events",
+      "target_id": "mailer",
+      "status": "applied",
+      "verb": "triggers",
+      "direction": "as drawn",
+      "effects": [
+        "Eventarc trigger"
+      ],
+      "evidence": [
+        "\"Order events\" triggers \"Receipt mailer\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l10",
+      "source_id": "mailer",
+      "target_id": "receipts",
+      "status": "applied",
+      "verb": "uses",
+      "direction": "as drawn",
+      "effects": [
+        "IAM roles/storage.objectCreator for Receipt mailer"
+      ],
+      "evidence": [
+        "\"Receipt mailer\" uses \"Receipts\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l11",
+      "source_id": "api",
+      "target_id": "secret",
+      "status": "applied",
+      "verb": "uses",
+      "direction": "as drawn",
+      "effects": [
+        "IAM roles/secretmanager.secretAccessor for Orders API"
+      ],
+      "evidence": [
+        "\"Orders API\" uses \"Stripe key\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l12",
+      "source_id": "api",
+      "target_id": "sessions",
+      "status": "applied",
+      "verb": "uses",
+      "direction": "as drawn",
+      "effects": [
+        "IAM roles/datastore.user on the Sessions database"
+      ],
+      "evidence": [
+        "\"Orders API\" uses \"Sessions\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l13",
+      "source_id": "api",
+      "target_id": "images",
+      "status": "applied",
+      "verb": "pulls",
+      "direction": "arrow points from the resource to its user",
+      "effects": [
+        "Artifact Registry reader"
+      ],
+      "evidence": [
+        "\"Orders API\" pulls \"Images\" (arrow points from the resource to its user)"
+      ]
+    },
+    {
+      "line_id": "l14",
+      "source_id": "worker",
+      "target_id": "db",
+      "status": "applied",
+      "verb": "connects",
+      "direction": "as drawn",
+      "effects": [
+        "Cloud SQL client role and IAM database user"
+      ],
+      "evidence": [
+        "\"Batch worker\" connects \"Orders DB\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l15",
+      "source_id": "worker",
+      "target_id": "nat",
+      "status": "applied",
+      "verb": "egress",
+      "direction": "as drawn",
+      "effects": [
+        "outbound traffic path, no extra resources needed"
+      ],
+      "evidence": [
+        "\"Batch worker\" egress \"Cloud NAT\" (as drawn)"
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "level": "info",
+      "code": "public-invoker",
+      "message": "\"Orders API\" allows unauthenticated calls because users or a load balancer reach it. Organisation policies may block allUsers",
+      "shape_id": "api",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "function-stub",
+      "message": "\"Receipt mailer\" deploys a starter handler from functions/receipt_mailer. Replace it with your code",
+      "shape_id": "mailer",
+      "page_id": "p1"
+    },
+    {
+      "level": "warning",
+      "code": "public-bucket",
+      "message": "\"Web assets\" is served by a load balancer or CDN, so its objects become publicly readable",
+      "shape_id": "web",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "http-only",
+      "message": "\"Public LB\" listens on HTTP port 80. Add a managed certificate and HTTPS proxy for production",
+      "shape_id": "lb",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "http-only",
+      "message": "\"Static CDN\" listens on HTTP port 80. Add a managed certificate and HTTPS proxy for production",
+      "shape_id": "cdn",
+      "page_id": "p1"
+    }
+  ]
+}

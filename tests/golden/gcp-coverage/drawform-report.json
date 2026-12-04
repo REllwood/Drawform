@@ -1,0 +1,818 @@
+{
+  "title": "GCP coverage",
+  "source_format": "lucid-api",
+  "clouds": [
+    "gcp"
+  ],
+  "summary": {
+    "infos": 10,
+    "lines_applied": 21,
+    "shapes_actor": 1,
+    "shapes_resource": 22,
+    "shapes_scope": 1,
+    "warnings": 1
+  },
+  "shapes": [
+    {
+      "shape_id": "region",
+      "label": "us-central1",
+      "page_id": "p1",
+      "status": "scope",
+      "kind": "scope.region",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"GCP2021ContainerRegion\" is \"region\""
+      ],
+      "addresses": []
+    },
+    {
+      "shape_id": "vpc",
+      "label": "core VPC network",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "network.vpc",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"GCP2021VirtualPrivateCloudIcon\" is \"virtual private cloud\"",
+        "label \"core VPC network\" names \"vpc network\""
+      ],
+      "addresses": [
+        "google_compute_network.core_vpc_network"
+      ]
+    },
+    {
+      "shape_id": "apps",
+      "label": "apps",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "network.subnet",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"GCP2021ContainerSubNetwork\" is \"subnetwork\""
+      ],
+      "addresses": [
+        "google_compute_subnetwork.apps"
+      ]
+    },
+    {
+      "shape_id": "fw",
+      "label": "Web firewall",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "network.security_group",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape data used: cloud",
+        "shape \"SecurityGroupAWS2024\" is \"security group\"",
+        "shape data cloud=gcp"
+      ],
+      "addresses": []
+    },
+    {
+      "shape_id": "mig",
+      "label": "Web MIG",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "compute.autoscaling",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape data used: max",
+        "shape \"GCP2021ContainerInstanceGroup\" is \"instance group\"",
+        "label \"Web MIG\" names \"mig\""
+      ],
+      "addresses": [
+        "google_service_account.web_mig",
+        "google_compute_instance_template.web_mig",
+        "google_compute_region_instance_group_manager.web_mig",
+        "google_compute_region_autoscaler.web_mig",
+        "google_project_iam_member.web_mig_datastore_viewer"
+      ]
+    },
+    {
+      "shape_id": "webvm",
+      "label": "web vm\ne2-standard-2",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "compute.vm",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"GCP2021ComputeEngineIcon\" is \"compute engine\"",
+        "label \"web vm\" names \"vm\"",
+        "becomes the instance template of \"Web MIG\""
+      ],
+      "addresses": [
+        "google_service_account.web_mig",
+        "google_compute_instance_template.web_mig",
+        "google_compute_region_instance_group_manager.web_mig",
+        "google_compute_region_autoscaler.web_mig",
+        "google_project_iam_member.web_mig_datastore_viewer"
+      ]
+    },
+    {
+      "shape_id": "bastion",
+      "label": "Bastion",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "compute.vm",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape data used: zone",
+        "shape \"GCP2021ComputeEngineIcon\" is \"compute engine\""
+      ],
+      "addresses": [
+        "google_service_account.bastion",
+        "google_compute_instance.bastion"
+      ]
+    },
+    {
+      "shape_id": "gke",
+      "label": "Platform",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "compute.kubernetes",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape data used: count",
+        "shape \"GCP2021GoogleKubernetesEngineIcon\" is \"google kubernetes engine\""
+      ],
+      "addresses": [
+        "google_service_account.platform_workload",
+        "google_container_cluster.platform",
+        "google_service_account.platform_nodes",
+        "google_container_node_pool.platform",
+        "google_project_iam_member.platform_nodes_logging_logwriter",
+        "google_project_iam_member.platform_nodes_monitoring_metricwriter",
+        "google_project_iam_member.platform_nodes_artifactregistry_reader",
+        "google_project_iam_member.platform_datastore_user"
+      ]
+    },
+    {
+      "shape_id": "lb",
+      "label": "Web LB",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "edge.load_balancer",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"GCP2021CloudLoadBalancingIcon\" is \"cloud load balancing\"",
+        "label \"Web LB\" names \"lb\""
+      ],
+      "addresses": [
+        "google_compute_global_address.web_lb",
+        "google_compute_url_map.web_lb",
+        "google_compute_target_http_proxy.web_lb",
+        "google_compute_global_forwarding_rule.web_lb"
+      ]
+    },
+    {
+      "shape_id": "hooks",
+      "label": "Hooks",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "compute.function",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape data used: runtime",
+        "shape \"GCP2021CloudFunctionsIcon\" is \"cloud functions\""
+      ],
+      "addresses": [
+        "google_service_account.hooks",
+        "google_cloudfunctions2_function.hooks",
+        "google_storage_bucket_object.hooks",
+        "google_cloud_run_v2_service_iam_member.hooks_public"
+      ]
+    },
+    {
+      "shape_id": "resizer",
+      "label": "Resizer",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "compute.function",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"GCP2021CloudFunctionsIcon\" is \"cloud functions\""
+      ],
+      "addresses": [
+        "google_service_account.resizer",
+        "google_cloudfunctions2_function.resizer",
+        "google_storage_bucket_object.resizer",
+        "google_project_iam_member.resizer_eventarc_eventreceiver"
+      ]
+    },
+    {
+      "shape_id": "static",
+      "label": "Static",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "storage.object",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"GCP2021CloudStorageIcon\" is \"cloud storage\""
+      ],
+      "addresses": [
+        "google_storage_bucket.static"
+      ]
+    },
+    {
+      "shape_id": "uploads",
+      "label": "Uploads",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "storage.object",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"GCP2021CloudStorageIcon\" is \"cloud storage\""
+      ],
+      "addresses": [
+        "google_storage_bucket.uploads"
+      ]
+    },
+    {
+      "shape_id": "api",
+      "label": "Partner API Gateway",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "edge.api_gateway",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"GCP2021ApiGatewayIcon\" is \"api gateway\"",
+        "label \"Partner API Gateway\" names \"api gateway\""
+      ],
+      "addresses": [
+        "google_service_account.partner_api_gateway",
+        "google_api_gateway_api.partner_api_gateway",
+        "google_api_gateway_api_config.partner_api_gateway",
+        "google_api_gateway_gateway.partner_api_gateway"
+      ]
+    },
+    {
+      "shape_id": "partner",
+      "label": "Partner svc",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "compute.container_service",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"GCP2021CloudRunIcon\" is \"cloud run\""
+      ],
+      "addresses": [
+        "google_service_account.partner_svc",
+        "google_cloud_run_v2_service.partner_svc",
+        "google_cloud_run_v2_service_iam_member.partner_svc_public"
+      ]
+    },
+    {
+      "shape_id": "tasks",
+      "label": "Cloud Tasks",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "messaging.queue",
+      "cloud": "gcp",
+      "variant": "tasks",
+      "confidence": 0.8,
+      "evidence": [
+        "label \"Cloud Tasks\" names \"cloud tasks\""
+      ],
+      "addresses": [
+        "google_cloud_tasks_queue.cloud_tasks"
+      ]
+    },
+    {
+      "shape_id": "events",
+      "label": "Events",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "messaging.topic",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"GCP2021PubsubIcon\" is \"pubsub\""
+      ],
+      "addresses": [
+        "google_pubsub_topic.events"
+      ]
+    },
+    {
+      "shape_id": "work",
+      "label": "Work queue",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "messaging.queue",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.65,
+      "evidence": [
+        "label \"Work queue\" names \"queue\"",
+        "the rest of the diagram is gcp"
+      ],
+      "addresses": [
+        "google_pubsub_topic.work_queue",
+        "google_pubsub_subscription.work_queue"
+      ]
+    },
+    {
+      "shape_id": "key",
+      "label": "Cloud KMS",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "security.kms",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"GCP2021CloudKMSIcon\" is \"cloud kms\"",
+        "label \"Cloud KMS\" names \"cloud kms\""
+      ],
+      "addresses": [
+        "google_kms_key_ring.cloud_kms",
+        "google_kms_crypto_key.cloud_kms"
+      ]
+    },
+    {
+      "shape_id": "dns",
+      "label": "example.dev",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "edge.dns",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"GCP2021CloudDNSIcon\" is \"cloud dns\""
+      ],
+      "addresses": [
+        "google_dns_managed_zone.example_dev"
+      ]
+    },
+    {
+      "shape_id": "fs",
+      "label": "Profiles",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "database.nosql",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"GCP2021FirestoreIcon\" is \"firestore\""
+      ],
+      "addresses": [
+        "google_firestore_database.profiles"
+      ]
+    },
+    {
+      "shape_id": "sec",
+      "label": "Secret Manager",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "security.secret",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"GCP2021SecretManagerIcon\" is \"secret manager\"",
+        "label \"Secret Manager\" names \"secret manager\""
+      ],
+      "addresses": [
+        "google_secret_manager_secret.secret_manager"
+      ]
+    },
+    {
+      "shape_id": "reg",
+      "label": "Artifact Registry",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "devops.container_registry",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"GCP2021ArtifactRegistryIcon\" is \"artifact registry\"",
+        "label \"Artifact Registry\" names \"artifact registry\""
+      ],
+      "addresses": [
+        "google_artifact_registry_repository.artifact_registry"
+      ]
+    },
+    {
+      "shape_id": "users",
+      "label": "Users",
+      "page_id": "p1",
+      "status": "actor",
+      "kind": "actor.user",
+      "cloud": null,
+      "variant": null,
+      "confidence": 0.8,
+      "evidence": [
+        "label \"Users\" names \"users\""
+      ],
+      "addresses": []
+    }
+  ],
+  "relations": [
+    {
+      "line_id": "l0",
+      "source_id": "users",
+      "target_id": "lb",
+      "status": "applied",
+      "verb": "ingress",
+      "direction": "as drawn",
+      "effects": [
+        "public entry point"
+      ],
+      "evidence": [
+        "\"Users\" ingress \"Web LB\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l1",
+      "source_id": "users",
+      "target_id": "bastion",
+      "status": "applied",
+      "verb": "ingress",
+      "direction": "as drawn",
+      "effects": [
+        "firewall open to the internet on port 22"
+      ],
+      "evidence": [
+        "\"Users\" ingress \"Bastion\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l2",
+      "source_id": "users",
+      "target_id": "api",
+      "status": "applied",
+      "verb": "ingress",
+      "direction": "as drawn",
+      "effects": [
+        "public entry point"
+      ],
+      "evidence": [
+        "\"Users\" ingress \"Partner API Gateway\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l3",
+      "source_id": "lb",
+      "target_id": "mig",
+      "status": "applied",
+      "verb": "routes",
+      "direction": "as drawn",
+      "effects": [
+        "load balancer backend google_compute_backend_service.web_lb_web_mig"
+      ],
+      "evidence": [
+        "\"Web LB\" routes \"Web MIG\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l4",
+      "source_id": "lb",
+      "target_id": "hooks",
+      "status": "applied",
+      "verb": "routes",
+      "direction": "as drawn",
+      "effects": [
+        "load balancer backend google_compute_backend_service.web_lb_hooks"
+      ],
+      "evidence": [
+        "\"Web LB\" routes \"Hooks\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l5",
+      "source_id": "lb",
+      "target_id": "static",
+      "status": "applied",
+      "verb": "routes",
+      "direction": "as drawn",
+      "effects": [
+        "load balancer backend google_compute_backend_bucket.web_lb_static"
+      ],
+      "evidence": [
+        "\"Web LB\" routes \"Static\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l6",
+      "source_id": "api",
+      "target_id": "partner",
+      "status": "applied",
+      "verb": "routes",
+      "direction": "as drawn",
+      "effects": [
+        "API path /v1"
+      ],
+      "evidence": [
+        "\"Partner API Gateway\" routes \"Partner svc\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l7",
+      "source_id": "api",
+      "target_id": "hooks",
+      "status": "applied",
+      "verb": "routes",
+      "direction": "as drawn",
+      "effects": [
+        "API path /hooks"
+      ],
+      "evidence": [
+        "\"Partner API Gateway\" routes \"Hooks\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l8",
+      "source_id": "partner",
+      "target_id": "tasks",
+      "status": "applied",
+      "verb": "uses",
+      "direction": "as drawn",
+      "effects": [
+        "IAM roles/cloudtasks.enqueuer for Partner svc"
+      ],
+      "evidence": [
+        "\"Partner svc\" uses \"Cloud Tasks\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l9",
+      "source_id": "events",
+      "target_id": "work",
+      "status": "applied",
+      "verb": "subscribes",
+      "direction": "as drawn",
+      "effects": [
+        "Work queue subscription reads from Events"
+      ],
+      "evidence": [
+        "\"Events\" subscribes \"Work queue\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l10",
+      "source_id": "partner",
+      "target_id": "work",
+      "status": "applied",
+      "verb": "uses",
+      "direction": "as drawn",
+      "effects": [
+        "Pub/Sub access (read) for Partner svc"
+      ],
+      "evidence": [
+        "\"Partner svc\" uses \"Work queue\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l11",
+      "source_id": "partner",
+      "target_id": "events",
+      "status": "applied",
+      "verb": "uses",
+      "direction": "as drawn",
+      "effects": [
+        "IAM roles/pubsub.publisher for Partner svc"
+      ],
+      "evidence": [
+        "\"Partner svc\" uses \"Events\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l12",
+      "source_id": "static",
+      "target_id": "key",
+      "status": "applied",
+      "verb": "encrypts",
+      "direction": "as drawn",
+      "effects": [
+        "encrypted with Cloud KMS"
+      ],
+      "evidence": [
+        "\"Static\" encrypts \"Cloud KMS\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l13",
+      "source_id": "events",
+      "target_id": "key",
+      "status": "applied",
+      "verb": "encrypts",
+      "direction": "as drawn",
+      "effects": [
+        "encrypted with Cloud KMS"
+      ],
+      "evidence": [
+        "\"Events\" encrypts \"Cloud KMS\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l14",
+      "source_id": "uploads",
+      "target_id": "resizer",
+      "status": "applied",
+      "verb": "triggers",
+      "direction": "as drawn",
+      "effects": [
+        "Eventarc trigger"
+      ],
+      "evidence": [
+        "\"Uploads\" triggers \"Resizer\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l15",
+      "source_id": "dns",
+      "target_id": "lb",
+      "status": "applied",
+      "verb": "alias",
+      "direction": "as drawn",
+      "effects": [
+        "Cloud DNS A record"
+      ],
+      "evidence": [
+        "\"example.dev\" alias \"Web LB\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l16",
+      "source_id": "dns",
+      "target_id": "bastion",
+      "status": "applied",
+      "verb": "alias",
+      "direction": "as drawn",
+      "effects": [
+        "Cloud DNS A record"
+      ],
+      "evidence": [
+        "\"example.dev\" alias \"Bastion\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l17",
+      "source_id": "gke",
+      "target_id": "fs",
+      "status": "applied",
+      "verb": "uses",
+      "direction": "as drawn",
+      "effects": [
+        "IAM roles/datastore.user on the Profiles database"
+      ],
+      "evidence": [
+        "\"Platform\" uses \"Profiles\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l18",
+      "source_id": "gke",
+      "target_id": "sec",
+      "status": "applied",
+      "verb": "uses",
+      "direction": "as drawn",
+      "effects": [
+        "IAM roles/secretmanager.secretAccessor for Platform"
+      ],
+      "evidence": [
+        "\"Platform\" uses \"Secret Manager\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l19",
+      "source_id": "gke",
+      "target_id": "reg",
+      "status": "applied",
+      "verb": "pulls",
+      "direction": "as drawn",
+      "effects": [
+        "Artifact Registry reader"
+      ],
+      "evidence": [
+        "\"Platform\" pulls \"Artifact Registry\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l20",
+      "source_id": "mig",
+      "target_id": "fs",
+      "status": "applied",
+      "verb": "uses",
+      "direction": "as drawn",
+      "effects": [
+        "IAM roles/datastore.viewer on the Profiles database"
+      ],
+      "evidence": [
+        "\"Web MIG\" uses \"Profiles\" (as drawn)"
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "level": "info",
+      "code": "firewall-tag",
+      "message": "\"Web firewall\" becomes the network tag \"web-firewall\" on the instances inside it",
+      "shape_id": "fw",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "kms-permanent",
+      "message": "\"Cloud KMS\": Cloud KMS key rings and keys cannot be deleted, so the key has prevent_destroy set",
+      "shape_id": "key",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "queue-as-pubsub",
+      "message": "\"Work queue\" becomes a Pub/Sub topic with a pull subscription, the Google Cloud equivalent of a queue",
+      "shape_id": "work",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "workload-identity",
+      "message": "\"Platform\": grants from connectors go to the google_service_account.platform_workload service account. Bind it to a Kubernetes service account with Workload Identity",
+      "shape_id": "gke",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "placeholder-image",
+      "message": "\"Partner svc\" runs Google's sample \"hello\" image. Set shape data image=... to deploy your own",
+      "shape_id": "partner",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "public-invoker",
+      "message": "\"Partner svc\" allows unauthenticated calls because users or a load balancer reach it. Organisation policies may block allUsers",
+      "shape_id": "partner",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "function-stub",
+      "message": "\"Hooks\" deploys a starter handler from functions/hooks. Replace it with your code",
+      "shape_id": "hooks",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "function-stub",
+      "message": "\"Resizer\" deploys a starter handler from functions/resizer. Replace it with your code",
+      "shape_id": "resizer",
+      "page_id": "p1"
+    },
+    {
+      "level": "warning",
+      "code": "public-bucket",
+      "message": "\"Static\" is served by a load balancer or CDN, so its objects become publicly readable",
+      "shape_id": "static",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "http-only",
+      "message": "\"Web LB\" listens on HTTP port 80. Add a managed certificate and HTTPS proxy for production",
+      "shape_id": "lb",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "api-spec",
+      "message": "\"Partner API Gateway\" gets an OpenAPI 2.0 spec with GET and POST on each path. Edit local.partner_api_gateway_openapi to match your API",
+      "shape_id": "api",
+      "page_id": "p1"
+    }
+  ]
+}

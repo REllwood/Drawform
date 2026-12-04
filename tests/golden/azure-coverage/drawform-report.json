@@ -1,0 +1,795 @@
+{
+  "title": "Azure coverage",
+  "source_format": "lucid-api",
+  "clouds": [
+    "azure"
+  ],
+  "summary": {
+    "infos": 6,
+    "lines_applied": 19,
+    "shapes_actor": 1,
+    "shapes_resource": 26,
+    "warnings": 2
+  },
+  "shapes": [
+    {
+      "shape_id": "rg",
+      "label": "platform",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "scope.resource_group",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"ResourceGroupContainerAzure2024\" is \"resource group\""
+      ],
+      "addresses": [
+        "azurerm_resource_group.platform"
+      ]
+    },
+    {
+      "shape_id": "vnet",
+      "label": "hub",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "network.vpc",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"VirtualNetworkContainerAzure2024\" is \"virtual network\""
+      ],
+      "addresses": [
+        "azurerm_virtual_network.hub"
+      ]
+    },
+    {
+      "shape_id": "web",
+      "label": "web",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "network.subnet",
+      "cloud": "azure",
+      "variant": "with_nsg",
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"SubnetWithNsgContainerAzure2024\" is \"subnet with nsg\""
+      ],
+      "addresses": [
+        "azurerm_subnet.web",
+        "azurerm_network_security_group.web"
+      ]
+    },
+    {
+      "shape_id": "data",
+      "label": "data",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "network.subnet",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"SubnetContainerAzure2024\" is \"subnet\""
+      ],
+      "addresses": [
+        "azurerm_subnet.data"
+      ]
+    },
+    {
+      "shape_id": "sql",
+      "label": "sql",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "network.subnet",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"SubnetContainerAzure2024\" is \"subnet\"",
+        "label suggests database.sql, but the icon wins"
+      ],
+      "addresses": [
+        "azurerm_subnet.sql"
+      ]
+    },
+    {
+      "shape_id": "aks",
+      "label": "aks",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "network.subnet",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"SubnetContainerAzure2024\" is \"subnet\"",
+        "label suggests compute.kubernetes, but the icon wins"
+      ],
+      "addresses": [
+        "azurerm_subnet.aks"
+      ]
+    },
+    {
+      "shape_id": "fnsub",
+      "label": "functions",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "network.subnet",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"SubnetContainerAzure2024\" is \"subnet\"",
+        "label suggests compute.function, but the icon wins"
+      ],
+      "addresses": [
+        "azurerm_subnet.functions"
+      ]
+    },
+    {
+      "shape_id": "vmss",
+      "label": "VM scale set",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "compute.autoscaling",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.8,
+      "evidence": [
+        "shape data used: max",
+        "label \"VM scale set\" names \"vm scale set\""
+      ],
+      "addresses": [
+        "azurerm_linux_virtual_machine_scale_set.vm_scale_set",
+        "azurerm_monitor_autoscale_setting.vm_scale_set"
+      ]
+    },
+    {
+      "shape_id": "lb",
+      "label": "Public LB",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "edge.load_balancer",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"LoadBalancersAzure2021\" is \"load balancers\"",
+        "label \"Public LB\" names \"lb\""
+      ],
+      "addresses": [
+        "azurerm_public_ip.public_lb",
+        "azurerm_lb.public_lb"
+      ]
+    },
+    {
+      "shape_id": "cluster",
+      "label": "AKS",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "compute.kubernetes",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.8,
+      "evidence": [
+        "label \"AKS\" names \"aks\""
+      ],
+      "addresses": [
+        "azurerm_kubernetes_cluster.aks_2"
+      ]
+    },
+    {
+      "shape_id": "mysql",
+      "label": "MySQL flexible server",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "database.sql",
+      "cloud": "azure",
+      "variant": "mysql",
+      "confidence": 0.8,
+      "evidence": [
+        "label \"MySQL flexible server\" names \"mysql flexible server\""
+      ],
+      "addresses": [
+        "random_password.mysql_flexible_server",
+        "azurerm_mysql_flexible_server.mysql_flexible_server",
+        "azurerm_mysql_flexible_database.mysql_flexible_server"
+      ]
+    },
+    {
+      "shape_id": "report",
+      "label": "Reporting",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "database.sql",
+      "cloud": "azure",
+      "variant": "mssql",
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"SQLDatabaseAzure2021\" is \"sql database\""
+      ],
+      "addresses": [
+        "azurerm_mssql_server.reporting",
+        "azurerm_mssql_database.reporting",
+        "azurerm_private_endpoint.reporting"
+      ]
+    },
+    {
+      "shape_id": "nat",
+      "label": "Azure NAT gateway",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "network.nat_gateway",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.8,
+      "evidence": [
+        "label \"Azure NAT gateway\" names \"azure nat gateway\""
+      ],
+      "addresses": [
+        "azurerm_public_ip.azure_nat_gateway",
+        "azurerm_nat_gateway.azure_nat_gateway",
+        "azurerm_nat_gateway_public_ip_association.azure_nat_gateway"
+      ]
+    },
+    {
+      "shape_id": "apim",
+      "label": "API Management",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "edge.api_gateway",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.8,
+      "evidence": [
+        "label \"API Management\" names \"api management\""
+      ],
+      "addresses": [
+        "azurerm_api_management.api_management"
+      ]
+    },
+    {
+      "shape_id": "orders",
+      "label": "Orders",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "compute.container_service",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"ContainerAppsAzure2024\" is \"container apps\""
+      ],
+      "addresses": [
+        "azurerm_container_app.orders"
+      ]
+    },
+    {
+      "shape_id": "hooks",
+      "label": "Hooks",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "compute.function",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"FunctionAppsAzure2024\" is \"function apps\""
+      ],
+      "addresses": [
+        "azurerm_service_plan.hooks",
+        "azurerm_function_app_flex_consumption.hooks"
+      ]
+    },
+    {
+      "shape_id": "topic",
+      "label": "Service Bus topic",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "messaging.topic",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.8,
+      "evidence": [
+        "label \"Service Bus topic\" names \"service bus topic\""
+      ],
+      "addresses": [
+        "azurerm_servicebus_topic.service_bus_topic"
+      ]
+    },
+    {
+      "shape_id": "work",
+      "label": "Work",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "messaging.queue",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"AzureServiceBusAzure2024\" is \"azure service bus\""
+      ],
+      "addresses": [
+        "azurerm_servicebus_queue.work"
+      ]
+    },
+    {
+      "shape_id": "inbox",
+      "label": "Inbox",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "storage.object",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"StorageAccountsAzure2024\" is \"storage accounts\""
+      ],
+      "addresses": [
+        "azurerm_storage_account.inbox",
+        "azurerm_storage_container.inbox"
+      ]
+    },
+    {
+      "shape_id": "cosmos",
+      "label": "Profiles",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "database.nosql",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"AzureCosmosDBAzure2024\" is \"azure cosmos db\""
+      ],
+      "addresses": [
+        "azurerm_cosmosdb_account.profiles",
+        "azurerm_cosmosdb_sql_database.profiles",
+        "azurerm_cosmosdb_sql_container.profiles"
+      ]
+    },
+    {
+      "shape_id": "redis",
+      "label": "Redis cache",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "database.cache",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.8,
+      "evidence": [
+        "label \"Redis cache\" names \"redis cache\"",
+        "inside \"platform\" (azure)"
+      ],
+      "addresses": [
+        "azurerm_managed_redis.redis_cache"
+      ]
+    },
+    {
+      "shape_id": "key",
+      "label": "Encryption key",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "security.kms",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.8,
+      "evidence": [
+        "label \"Encryption key\" names \"encryption key\"",
+        "inside \"platform\" (azure)"
+      ],
+      "addresses": [
+        "azurerm_key_vault.encryption_key",
+        "azurerm_key_vault_key.encryption_key"
+      ]
+    },
+    {
+      "shape_id": "kv",
+      "label": "Key Vault",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "security.secret",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.8,
+      "evidence": [
+        "label \"Key Vault\" names \"key vault\""
+      ],
+      "addresses": [
+        "azurerm_key_vault.key_vault"
+      ]
+    },
+    {
+      "shape_id": "acr",
+      "label": "Container registry",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "devops.container_registry",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.8,
+      "evidence": [
+        "label \"Container registry\" names \"container registry\"",
+        "inside \"platform\" (azure)"
+      ],
+      "addresses": [
+        "azurerm_container_registry.container_registry"
+      ]
+    },
+    {
+      "shape_id": "dns",
+      "label": "example.com",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "edge.dns",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"DNSZonesAzure2024\" is \"dns zones\""
+      ],
+      "addresses": [
+        "azurerm_dns_zone.example_com"
+      ]
+    },
+    {
+      "shape_id": "fd",
+      "label": "Edge",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "edge.cdn",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"FrontDoorAndCDNProfilesAzure2024\" is \"front door and cdn profiles\""
+      ],
+      "addresses": [
+        "azurerm_cdn_frontdoor_profile.edge",
+        "azurerm_cdn_frontdoor_endpoint.edge"
+      ]
+    },
+    {
+      "shape_id": "users",
+      "label": "Users",
+      "page_id": "p1",
+      "status": "actor",
+      "kind": "actor.user",
+      "cloud": null,
+      "variant": null,
+      "confidence": 0.8,
+      "evidence": [
+        "label \"Users\" names \"users\""
+      ],
+      "addresses": []
+    }
+  ],
+  "relations": [
+    {
+      "line_id": "l0",
+      "source_id": "users",
+      "target_id": "lb",
+      "status": "applied",
+      "verb": "ingress",
+      "direction": "as drawn",
+      "effects": [
+        "public endpoint"
+      ],
+      "evidence": [
+        "\"Users\" ingress \"Public LB\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l1",
+      "source_id": "lb",
+      "target_id": "vmss",
+      "status": "applied",
+      "verb": "routes",
+      "direction": "as drawn",
+      "effects": [
+        "backend on port 8080"
+      ],
+      "evidence": [
+        "\"Public LB\" routes \"VM scale set\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l2",
+      "source_id": "vmss",
+      "target_id": "mysql",
+      "status": "applied",
+      "verb": "connects",
+      "direction": "as drawn",
+      "effects": [
+        "network path to MySQL flexible server on port 3306"
+      ],
+      "evidence": [
+        "\"VM scale set\" connects \"MySQL flexible server\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l3",
+      "source_id": "cluster",
+      "target_id": "acr",
+      "status": "applied",
+      "verb": "pulls",
+      "direction": "as drawn",
+      "effects": [
+        "AcrPull for the kubelet identity"
+      ],
+      "evidence": [
+        "\"AKS\" pulls \"Container registry\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l4",
+      "source_id": "cluster",
+      "target_id": "kv",
+      "status": "applied",
+      "verb": "uses",
+      "direction": "as drawn",
+      "effects": [
+        "role assignment: Key Vault Secrets User"
+      ],
+      "evidence": [
+        "\"AKS\" uses \"Key Vault\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l5",
+      "source_id": "cluster",
+      "target_id": "report",
+      "status": "applied",
+      "verb": "connects",
+      "direction": "as drawn",
+      "effects": [
+        "network path to Reporting on port 1433"
+      ],
+      "evidence": [
+        "\"AKS\" connects \"Reporting\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l6",
+      "source_id": "apim",
+      "target_id": "orders",
+      "status": "applied",
+      "verb": "routes",
+      "direction": "as drawn",
+      "effects": [
+        "API Management API at /orders"
+      ],
+      "evidence": [
+        "\"API Management\" routes \"Orders\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l7",
+      "source_id": "apim",
+      "target_id": "hooks",
+      "status": "applied",
+      "verb": "routes",
+      "direction": "as drawn",
+      "effects": [
+        "API Management API at /hooks"
+      ],
+      "evidence": [
+        "\"API Management\" routes \"Hooks\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l8",
+      "source_id": "topic",
+      "target_id": "hooks",
+      "status": "applied",
+      "verb": "triggers",
+      "direction": "as drawn",
+      "effects": [
+        "identity-based trigger settings and role (declare the trigger in the function code)"
+      ],
+      "evidence": [
+        "\"Service Bus topic\" triggers \"Hooks\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l9",
+      "source_id": "topic",
+      "target_id": "work",
+      "status": "applied",
+      "verb": "subscribes",
+      "direction": "as drawn",
+      "effects": [
+        "Service Bus subscription forwarding to the queue"
+      ],
+      "evidence": [
+        "\"Service Bus topic\" subscribes \"Work\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l10",
+      "source_id": "inbox",
+      "target_id": "hooks",
+      "status": "applied",
+      "verb": "triggers",
+      "direction": "as drawn",
+      "effects": [
+        "identity-based trigger settings and role (declare the trigger in the function code)"
+      ],
+      "evidence": [
+        "\"Inbox\" triggers \"Hooks\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l11",
+      "source_id": "orders",
+      "target_id": "cosmos",
+      "status": "applied",
+      "verb": "uses",
+      "direction": "as drawn",
+      "effects": [
+        "Cosmos DB data-plane role assignment"
+      ],
+      "evidence": [
+        "\"Orders\" uses \"Profiles\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l12",
+      "source_id": "orders",
+      "target_id": "redis",
+      "status": "applied",
+      "verb": "connects",
+      "direction": "as drawn",
+      "effects": [
+        "network path to Redis cache"
+      ],
+      "evidence": [
+        "\"Orders\" connects \"Redis cache\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l13",
+      "source_id": "orders",
+      "target_id": "key",
+      "status": "applied",
+      "verb": "uses",
+      "direction": "as drawn",
+      "effects": [
+        "role assignment: Key Vault Crypto User"
+      ],
+      "evidence": [
+        "\"Orders\" uses \"Encryption key\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l14",
+      "source_id": "orders",
+      "target_id": "work",
+      "status": "applied",
+      "verb": "uses",
+      "direction": "as drawn",
+      "effects": [
+        "role assignment: Service Bus data roles"
+      ],
+      "evidence": [
+        "\"Orders\" uses \"Work\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l15",
+      "source_id": "dns",
+      "target_id": "lb",
+      "status": "applied",
+      "verb": "alias",
+      "direction": "as drawn",
+      "effects": [
+        "A record pointing at the public IP"
+      ],
+      "evidence": [
+        "\"example.com\" alias \"Public LB\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l16",
+      "source_id": "dns",
+      "target_id": "fd",
+      "status": "applied",
+      "verb": "alias",
+      "direction": "as drawn",
+      "effects": [
+        "CNAME record"
+      ],
+      "evidence": [
+        "\"example.com\" alias \"Edge\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l17",
+      "source_id": "fd",
+      "target_id": "orders",
+      "status": "applied",
+      "verb": "origin",
+      "direction": "as drawn",
+      "effects": [
+        "Front Door origin and route"
+      ],
+      "evidence": [
+        "\"Edge\" origin \"Orders\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l18",
+      "source_id": "users",
+      "target_id": "dns",
+      "status": "applied",
+      "verb": "ingress",
+      "direction": "as drawn",
+      "effects": [
+        "public endpoint"
+      ],
+      "evidence": [
+        "\"Users\" ingress \"example.com\" (as drawn)"
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "level": "warning",
+      "code": "password-in-state",
+      "message": "\"MySQL flexible server\": MySQL flexible server needs an admin password, so one is generated and kept in Terraform state. Protect the state file",
+      "shape_id": "mysql",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "managed-redis",
+      "message": "\"Redis cache\" uses Azure Managed Redis, which replaces Azure Cache for Redis for new deployments",
+      "shape_id": "redis",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "workload-identity",
+      "message": "\"AKS\": grants from connectors go to the kubelet identity. Use Workload Identity for per-pod access",
+      "shape_id": "cluster",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "placeholder-image",
+      "message": "\"Orders\" runs Microsoft's quickstart image. Set shape data image=... to deploy your own",
+      "shape_id": "orders",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "function-code",
+      "message": "\"Hooks\": Terraform creates the Function App. Deploy the code and declare triggers in it (func azure functionapp publish)",
+      "shape_id": "hooks",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "entra-db-user",
+      "message": "\"AKS\" signs in to \"Reporting\" with its managed identity. Create the matching database role inside the database",
+      "shape_id": "cluster",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "redis-access",
+      "message": "\"Orders\" needs a Redis access policy assignment for its managed identity on \"Redis cache\"",
+      "shape_id": "orders",
+      "page_id": "p1"
+    },
+    {
+      "level": "warning",
+      "code": "frontdoor-domain",
+      "message": "\"Edge\" also needs a Front Door custom domain for this name before it serves traffic",
+      "shape_id": "fd",
+      "page_id": "p1"
+    }
+  ]
+}

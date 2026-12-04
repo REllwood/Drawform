@@ -1,0 +1,336 @@
+{
+  "title": "GCP no network drawn",
+  "source_format": "lucid-api",
+  "clouds": [
+    "gcp"
+  ],
+  "summary": {
+    "infos": 7,
+    "lines_applied": 8,
+    "shapes_actor": 1,
+    "shapes_resource": 8
+  },
+  "shapes": [
+    {
+      "shape_id": "vm",
+      "label": "Legacy app",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "compute.vm",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"GCP2021ComputeEngineIcon\" is \"compute engine\""
+      ],
+      "addresses": [
+        "google_service_account.legacy_app",
+        "google_compute_instance.legacy_app",
+        "google_compute_instance_group.legacy_app",
+        "google_project_iam_member.legacy_app_cloudsql_client",
+        "google_project_iam_member.legacy_app_cloudsql_instanceuser"
+      ]
+    },
+    {
+      "shape_id": "lb",
+      "label": "Front LB",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "edge.load_balancer",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"GCP2021CloudLoadBalancingIcon\" is \"cloud load balancing\"",
+        "label \"Front LB\" names \"lb\""
+      ],
+      "addresses": [
+        "google_compute_global_address.front_lb",
+        "google_compute_url_map.front_lb",
+        "google_compute_target_http_proxy.front_lb",
+        "google_compute_global_forwarding_rule.front_lb"
+      ]
+    },
+    {
+      "shape_id": "cdn",
+      "label": "Cloud CDN",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "edge.cdn",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"GCP2021CloudCDNIcon\" is \"cloud cdn\"",
+        "label \"Cloud CDN\" names \"cloud cdn\""
+      ],
+      "addresses": []
+    },
+    {
+      "shape_id": "gke",
+      "label": "Apps cluster",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "compute.kubernetes",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"GCP2021GoogleKubernetesEngineIcon\" is \"google kubernetes engine\""
+      ],
+      "addresses": [
+        "google_service_account.apps_cluster_workload",
+        "google_container_cluster.apps_cluster"
+      ]
+    },
+    {
+      "shape_id": "redis",
+      "label": "Sessions",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "database.cache",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"GCP2021MemorystoreIcon\" is \"memorystore\""
+      ],
+      "addresses": [
+        "google_redis_instance.sessions"
+      ]
+    },
+    {
+      "shape_id": "sql",
+      "label": "Accounts\nMySQL",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "database.sql",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"GCP2021CloudSQLIcon\" is \"cloud sql\"",
+        "label \"MySQL\" names \"mysql\""
+      ],
+      "addresses": [
+        "google_sql_database_instance.accounts",
+        "google_sql_database.accounts"
+      ]
+    },
+    {
+      "shape_id": "run",
+      "label": "Accounts API",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "compute.container_service",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"GCP2021CloudRunIcon\" is \"cloud run\""
+      ],
+      "addresses": [
+        "google_service_account.accounts_api",
+        "google_cloud_run_v2_service.accounts_api",
+        "google_cloud_run_v2_service_iam_member.accounts_api_public",
+        "google_project_iam_member.accounts_api_cloudsql_client",
+        "google_project_iam_member.accounts_api_cloudsql_instanceuser"
+      ]
+    },
+    {
+      "shape_id": "dns",
+      "label": "shop.example.io",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "edge.dns",
+      "cloud": "gcp",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"GCP2021CloudDNSIcon\" is \"cloud dns\""
+      ],
+      "addresses": [
+        "google_dns_managed_zone.shop_example_io"
+      ]
+    },
+    {
+      "shape_id": "users",
+      "label": "Users",
+      "page_id": "p1",
+      "status": "actor",
+      "kind": "actor.user",
+      "cloud": null,
+      "variant": null,
+      "confidence": 0.8,
+      "evidence": [
+        "label \"Users\" names \"users\""
+      ],
+      "addresses": []
+    }
+  ],
+  "relations": [
+    {
+      "line_id": "l0",
+      "source_id": "users",
+      "target_id": "dns",
+      "status": "applied",
+      "verb": "ingress",
+      "direction": "as drawn",
+      "effects": [
+        "public entry point"
+      ],
+      "evidence": [
+        "\"Users\" ingress \"shop.example.io\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l1",
+      "source_id": "dns",
+      "target_id": "cdn",
+      "status": "applied",
+      "verb": "alias",
+      "direction": "as drawn",
+      "effects": [
+        "Cloud DNS A record"
+      ],
+      "evidence": [
+        "\"shop.example.io\" alias \"Cloud CDN\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l2",
+      "source_id": "cdn",
+      "target_id": "lb",
+      "status": "applied",
+      "verb": "origin",
+      "direction": "as drawn",
+      "effects": [
+        "Cloud CDN enabled on Front LB"
+      ],
+      "evidence": [
+        "\"Cloud CDN\" origin \"Front LB\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l3",
+      "source_id": "lb",
+      "target_id": "vm",
+      "status": "applied",
+      "verb": "routes",
+      "direction": "as drawn",
+      "effects": [
+        "load balancer backend google_compute_backend_service.front_lb_legacy_app"
+      ],
+      "evidence": [
+        "\"Front LB\" routes \"Legacy app\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l4",
+      "source_id": "lb",
+      "target_id": "run",
+      "status": "applied",
+      "verb": "routes",
+      "direction": "as drawn",
+      "effects": [
+        "load balancer backend google_compute_backend_service.front_lb_accounts_api"
+      ],
+      "evidence": [
+        "\"Front LB\" routes \"Accounts API\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l5",
+      "source_id": "run",
+      "target_id": "sql",
+      "status": "applied",
+      "verb": "connects",
+      "direction": "as drawn",
+      "effects": [
+        "Cloud SQL client role and IAM database user"
+      ],
+      "evidence": [
+        "\"Accounts API\" connects \"Accounts\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l6",
+      "source_id": "gke",
+      "target_id": "redis",
+      "status": "applied",
+      "verb": "connects",
+      "direction": "as drawn",
+      "effects": [
+        "reaches Memorystore over the VPC"
+      ],
+      "evidence": [
+        "\"Apps cluster\" connects \"Sessions\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l7",
+      "source_id": "vm",
+      "target_id": "sql",
+      "status": "applied",
+      "verb": "connects",
+      "direction": "as drawn",
+      "effects": [
+        "Cloud SQL client role and IAM database user"
+      ],
+      "evidence": [
+        "\"Legacy app\" connects \"Accounts\" (as drawn)"
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "level": "info",
+      "code": "sql-public-ip",
+      "message": "\"Accounts\" has a public IP with no authorised networks, so only the Cloud SQL connectors and Auth Proxy can reach it. Draw it inside a VPC for private IP",
+      "shape_id": "sql",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "implicit-network",
+      "message": "\"Sessions\" needs a VPC network and none is drawn, so one was added",
+      "shape_id": "redis",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "workload-identity",
+      "message": "\"Apps cluster\": grants from connectors go to the google_service_account.apps_cluster_workload service account. Bind it to a Kubernetes service account with Workload Identity",
+      "shape_id": "gke",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "placeholder-image",
+      "message": "\"Accounts API\" runs Google's sample \"hello\" image. Set shape data image=... to deploy your own",
+      "shape_id": "run",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "public-invoker",
+      "message": "\"Accounts API\" allows unauthenticated calls because users or a load balancer reach it. Organisation policies may block allUsers",
+      "shape_id": "run",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "cdn-on-lb",
+      "message": "\"Cloud CDN\" is Cloud CDN switched on for the load balancer it points at",
+      "shape_id": "cdn",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "http-only",
+      "message": "\"Front LB\" listens on HTTP port 80. Add a managed certificate and HTTPS proxy for production",
+      "shape_id": "lb",
+      "page_id": "p1"
+    }
+  ]
+}

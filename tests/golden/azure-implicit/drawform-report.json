@@ -1,0 +1,343 @@
+{
+  "title": "Azure no network drawn",
+  "source_format": "lucid-api",
+  "clouds": [
+    "azure"
+  ],
+  "summary": {
+    "infos": 6,
+    "lines_applied": 8,
+    "shapes_actor": 1,
+    "shapes_resource": 8,
+    "warnings": 2
+  },
+  "shapes": [
+    {
+      "shape_id": "agw",
+      "label": "Gateway",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "edge.load_balancer",
+      "cloud": "azure",
+      "variant": "application_gateway",
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"ApplicationGatewaysAzure2024\" is \"application gateways\""
+      ],
+      "addresses": [
+        "azurerm_public_ip.gateway",
+        "azurerm_application_gateway.gateway"
+      ]
+    },
+    {
+      "shape_id": "vmss",
+      "label": "VM scale set\nStandard_B2s",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "compute.autoscaling",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.8,
+      "evidence": [
+        "label \"VM scale set\" names \"vm scale set\""
+      ],
+      "addresses": [
+        "azurerm_linux_virtual_machine_scale_set.vm_scale_set",
+        "azurerm_monitor_autoscale_setting.vm_scale_set"
+      ]
+    },
+    {
+      "shape_id": "vm",
+      "label": "Admin VM",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "compute.vm",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"VirtualMachineAzure2024\" is \"virtual machine\"",
+        "label \"Admin VM\" names \"vm\""
+      ],
+      "addresses": [
+        "azurerm_public_ip.admin_vm",
+        "azurerm_network_interface.admin_vm",
+        "azurerm_linux_virtual_machine.admin_vm"
+      ]
+    },
+    {
+      "shape_id": "fd",
+      "label": "CDN",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "edge.cdn",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"FrontDoorAndCDNProfilesAzure2024\" is \"front door and cdn profiles\"",
+        "label \"CDN\" names \"cdn\""
+      ],
+      "addresses": [
+        "azurerm_cdn_frontdoor_profile.cdn",
+        "azurerm_cdn_frontdoor_endpoint.cdn"
+      ]
+    },
+    {
+      "shape_id": "site",
+      "label": "Website",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "storage.object",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"StorageAccountsAzure2024\" is \"storage accounts\""
+      ],
+      "addresses": [
+        "azurerm_storage_account.website",
+        "azurerm_storage_container.website"
+      ]
+    },
+    {
+      "shape_id": "pg",
+      "label": "Orders DB",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "database.sql",
+      "cloud": "azure",
+      "variant": "postgresql",
+      "confidence": 0.98,
+      "evidence": [
+        "shape \"AzureDatabasePostgreSQLServerAzure2024\" is \"azure database for postgresql\"",
+        "label \"Orders DB\" names \"db\""
+      ],
+      "addresses": [
+        "azurerm_postgresql_flexible_server.orders_db",
+        "azurerm_postgresql_flexible_server_active_directory_administrator.orders_db",
+        "azurerm_postgresql_flexible_server_database.orders_db"
+      ]
+    },
+    {
+      "shape_id": "app",
+      "label": "Orders",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "compute.container_service",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"ContainerAppsAzure2024\" is \"container apps\""
+      ],
+      "addresses": [
+        "azurerm_container_app.orders"
+      ]
+    },
+    {
+      "shape_id": "nat",
+      "label": "Azure NAT gateway",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "network.nat_gateway",
+      "cloud": "azure",
+      "variant": null,
+      "confidence": 0.8,
+      "evidence": [
+        "label \"Azure NAT gateway\" names \"azure nat gateway\""
+      ],
+      "addresses": [
+        "azurerm_public_ip.azure_nat_gateway",
+        "azurerm_nat_gateway.azure_nat_gateway",
+        "azurerm_nat_gateway_public_ip_association.azure_nat_gateway"
+      ]
+    },
+    {
+      "shape_id": "users",
+      "label": "Users",
+      "page_id": "p1",
+      "status": "actor",
+      "kind": "actor.user",
+      "cloud": null,
+      "variant": null,
+      "confidence": 0.8,
+      "evidence": [
+        "label \"Users\" names \"users\""
+      ],
+      "addresses": []
+    }
+  ],
+  "relations": [
+    {
+      "line_id": "l0",
+      "source_id": "users",
+      "target_id": "agw",
+      "status": "applied",
+      "verb": "ingress",
+      "direction": "as drawn",
+      "effects": [
+        "public endpoint"
+      ],
+      "evidence": [
+        "\"Users\" ingress \"Gateway\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l1",
+      "source_id": "agw",
+      "target_id": "vmss",
+      "status": "applied",
+      "verb": "routes",
+      "direction": "as drawn",
+      "effects": [
+        "backend on port 80"
+      ],
+      "evidence": [
+        "\"Gateway\" routes \"VM scale set\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l2",
+      "source_id": "agw",
+      "target_id": "app",
+      "status": "applied",
+      "verb": "routes",
+      "direction": "as drawn",
+      "effects": [
+        "backend on port 443"
+      ],
+      "evidence": [
+        "\"Gateway\" routes \"Orders\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l3",
+      "source_id": "users",
+      "target_id": "vm",
+      "status": "applied",
+      "verb": "ingress",
+      "direction": "as drawn",
+      "effects": [
+        "public IP and NSG rule on port 22"
+      ],
+      "evidence": [
+        "\"Users\" ingress \"Admin VM\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l4",
+      "source_id": "users",
+      "target_id": "fd",
+      "status": "applied",
+      "verb": "ingress",
+      "direction": "as drawn",
+      "effects": [
+        "public endpoint"
+      ],
+      "evidence": [
+        "\"Users\" ingress \"CDN\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l5",
+      "source_id": "fd",
+      "target_id": "site",
+      "status": "applied",
+      "verb": "origin",
+      "direction": "as drawn",
+      "effects": [
+        "Front Door origin and route"
+      ],
+      "evidence": [
+        "\"CDN\" origin \"Website\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l6",
+      "source_id": "app",
+      "target_id": "pg",
+      "status": "applied",
+      "verb": "connects",
+      "direction": "as drawn",
+      "effects": [
+        "network path to Orders DB on port 5432"
+      ],
+      "evidence": [
+        "\"Orders\" connects \"Orders DB\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l7",
+      "source_id": "vmss",
+      "target_id": "nat",
+      "status": "applied",
+      "verb": "egress",
+      "direction": "as drawn",
+      "effects": [
+        "outbound traffic path, no extra resources needed"
+      ],
+      "evidence": [
+        "\"VM scale set\" egress \"Azure NAT gateway\" (as drawn)"
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "level": "info",
+      "code": "implicit-resource-group",
+      "message": "No resource group is drawn, so everything goes into one named after the prefix",
+      "shape_id": null,
+      "page_id": null
+    },
+    {
+      "level": "info",
+      "code": "implicit-network",
+      "message": "\"Azure NAT gateway\" needs a virtual network and none is drawn, so one was added",
+      "shape_id": "nat",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "placeholder-image",
+      "message": "\"Orders\" runs Microsoft's quickstart image. Set shape data image=... to deploy your own",
+      "shape_id": "app",
+      "page_id": "p1"
+    },
+    {
+      "level": "warning",
+      "code": "public-blobs",
+      "message": "\"Website\" is served by Front Door, so its blobs become publicly readable",
+      "shape_id": "site",
+      "page_id": "p1"
+    },
+    {
+      "level": "warning",
+      "code": "azure-services-firewall",
+      "message": "\"Orders DB\" allows connections from Azure services so \"Orders\" can reach it. Draw both inside a virtual network for private access",
+      "shape_id": "pg",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "entra-db-user",
+      "message": "\"Orders\" signs in to \"Orders DB\" with its managed identity. Create the matching database role inside the database",
+      "shape_id": "app",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "gateway-subnet",
+      "message": "\"Gateway\" needs a subnet of its own, so one was added",
+      "shape_id": "agw",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "http-only",
+      "message": "\"Gateway\" listens on HTTP port 80. Add a certificate and HTTPS listener for production",
+      "shape_id": "agw",
+      "page_id": "p1"
+    }
+  ]
+}

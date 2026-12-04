@@ -1,0 +1,212 @@
+{
+ "id": "00000000-0000-4000-8000-000000000000",
+ "title": "AWS no network drawn",
+ "product": "lucidchart",
+ "pages": [
+  {
+   "id": "p1",
+   "title": "Coverage",
+   "index": 0,
+   "customData": [],
+   "items": {
+    "shapes": [
+     {
+      "id": "web",
+      "class": "ArchAmazonEC2AWS2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Web server"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "alb",
+      "class": "ResElasticLoadBalancingApplicationLoadBalancerAWS2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Web ALB"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "db",
+      "class": "ArchAmazonRDSAWS2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "App DB"
+       },
+       {
+        "label": "Text",
+        "text": "SQL Server"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "maria",
+      "class": "ArchAmazonRDSAWS2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Legacy"
+       },
+       {
+        "label": "Text",
+        "text": "MariaDB"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "svc",
+      "class": "ArchAWSFargateAWS2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Worker service"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "fn",
+      "class": "ArchAWSLambdaAWS2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Cron job"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "cache",
+      "class": "ArchAmazonElastiCacheAWS2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Cache"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "users",
+      "class": "",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Users"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     }
+    ],
+    "lines": [
+     {
+      "id": "l0",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "users"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "alb"
+      },
+      "textAreas": [],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l1",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "alb"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "web"
+      },
+      "textAreas": [],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l2",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "web"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "db"
+      },
+      "textAreas": [],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l3",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "svc"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "maria"
+      },
+      "textAreas": [],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l4",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "svc"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "cache"
+      },
+      "textAreas": [],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l5",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "fn"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "db"
+      },
+      "textAreas": [],
+      "customData": [],
+      "linkedData": []
+     }
+    ],
+    "groups": [],
+    "layers": []
+   }
+  }
+ ],
+ "data": {
+  "collections": []
+ }
+}

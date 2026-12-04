@@ -1,0 +1,721 @@
+{
+ "id": "00000000-0000-4000-8000-000000000000",
+ "title": "Azure coverage",
+ "product": "lucidchart",
+ "pages": [
+  {
+   "id": "p1",
+   "title": "Coverage",
+   "index": 0,
+   "customData": [
+    {
+     "key": "cloud",
+     "value": "azure"
+    }
+   ],
+   "items": {
+    "shapes": [
+     {
+      "id": "rg",
+      "class": "ResourceGroupContainerAzure2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "platform"
+       }
+      ],
+      "customData": [],
+      "linkedData": [],
+      "contains": {
+       "shapes": [
+        "vnet",
+        "lb",
+        "apim",
+        "orders",
+        "topic",
+        "work",
+        "inbox",
+        "cosmos",
+        "redis",
+        "key",
+        "kv",
+        "acr",
+        "dns",
+        "fd"
+       ],
+       "lines": [],
+       "groups": []
+      }
+     },
+     {
+      "id": "vnet",
+      "class": "VirtualNetworkContainerAzure2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "hub"
+       }
+      ],
+      "customData": [],
+      "linkedData": [],
+      "contains": {
+       "shapes": [
+        "web",
+        "data",
+        "sql",
+        "aks",
+        "fnsub",
+        "nat"
+       ],
+       "lines": [],
+       "groups": []
+      }
+     },
+     {
+      "id": "web",
+      "class": "SubnetWithNsgContainerAzure2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "web"
+       }
+      ],
+      "customData": [],
+      "linkedData": [],
+      "contains": {
+       "shapes": [
+        "vmss"
+       ],
+       "lines": [],
+       "groups": []
+      }
+     },
+     {
+      "id": "data",
+      "class": "SubnetContainerAzure2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "data"
+       }
+      ],
+      "customData": [],
+      "linkedData": [],
+      "contains": {
+       "shapes": [
+        "mysql"
+       ],
+       "lines": [],
+       "groups": []
+      }
+     },
+     {
+      "id": "sql",
+      "class": "SubnetContainerAzure2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "sql"
+       }
+      ],
+      "customData": [],
+      "linkedData": [],
+      "contains": {
+       "shapes": [
+        "report"
+       ],
+       "lines": [],
+       "groups": []
+      }
+     },
+     {
+      "id": "aks",
+      "class": "SubnetContainerAzure2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "aks"
+       }
+      ],
+      "customData": [],
+      "linkedData": [],
+      "contains": {
+       "shapes": [
+        "cluster"
+       ],
+       "lines": [],
+       "groups": []
+      }
+     },
+     {
+      "id": "fnsub",
+      "class": "SubnetContainerAzure2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "functions"
+       }
+      ],
+      "customData": [],
+      "linkedData": [],
+      "contains": {
+       "shapes": [
+        "hooks"
+       ],
+       "lines": [],
+       "groups": []
+      }
+     },
+     {
+      "id": "vmss",
+      "class": "",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "VM scale set"
+       }
+      ],
+      "customData": [
+       {
+        "key": "max",
+        "value": "5"
+       }
+      ],
+      "linkedData": []
+     },
+     {
+      "id": "lb",
+      "class": "LoadBalancersAzure2021",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Public LB"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "cluster",
+      "class": "",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "AKS"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "mysql",
+      "class": "",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "MySQL flexible server"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "report",
+      "class": "SQLDatabaseAzure2021",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Reporting"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "nat",
+      "class": "",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Azure NAT gateway"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "apim",
+      "class": "",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "API Management"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "orders",
+      "class": "ContainerAppsAzure2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Orders"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "hooks",
+      "class": "FunctionAppsAzure2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Hooks"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "topic",
+      "class": "",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Service Bus topic"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "work",
+      "class": "AzureServiceBusAzure2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Work"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "inbox",
+      "class": "StorageAccountsAzure2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Inbox"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "cosmos",
+      "class": "AzureCosmosDBAzure2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Profiles"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "redis",
+      "class": "",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Redis cache"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "key",
+      "class": "",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Encryption key"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "kv",
+      "class": "",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Key Vault"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "acr",
+      "class": "",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Container registry"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "dns",
+      "class": "DNSZonesAzure2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "example.com"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "fd",
+      "class": "FrontDoorAndCDNProfilesAzure2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Edge"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "users",
+      "class": "",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Users"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     }
+    ],
+    "lines": [
+     {
+      "id": "l0",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "users"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "lb"
+      },
+      "textAreas": [],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l1",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "lb"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "vmss"
+      },
+      "textAreas": [
+       {
+        "label": "t0",
+        "text": ":8080"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l2",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "vmss"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "mysql"
+      },
+      "textAreas": [],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l3",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "cluster"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "acr"
+      },
+      "textAreas": [],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l4",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "cluster"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "kv"
+      },
+      "textAreas": [
+       {
+        "label": "t0",
+        "text": "reads"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l5",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "cluster"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "report"
+      },
+      "textAreas": [],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l6",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "apim"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "orders"
+      },
+      "textAreas": [
+       {
+        "label": "t0",
+        "text": "/orders/*"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l7",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "apim"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "hooks"
+      },
+      "textAreas": [],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l8",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "topic"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "hooks"
+      },
+      "textAreas": [],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l9",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "topic"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "work"
+      },
+      "textAreas": [],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l10",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "inbox"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "hooks"
+      },
+      "textAreas": [],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l11",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "orders"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "cosmos"
+      },
+      "textAreas": [
+       {
+        "label": "t0",
+        "text": "reads"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l12",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "orders"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "redis"
+      },
+      "textAreas": [],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l13",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "orders"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "key"
+      },
+      "textAreas": [],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l14",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "orders"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "work"
+      },
+      "textAreas": [
+       {
+        "label": "t0",
+        "text": "sends"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l15",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "dns"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "lb"
+      },
+      "textAreas": [],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l16",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "dns"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "fd"
+      },
+      "textAreas": [
+       {
+        "label": "t0",
+        "text": "www.example.com"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l17",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "fd"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "orders"
+      },
+      "textAreas": [],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l18",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "users"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "dns"
+      },
+      "textAreas": [],
+      "customData": [],
+      "linkedData": []
+     }
+    ],
+    "groups": [],
+    "layers": []
+   }
+  }
+ ],
+ "data": {
+  "collections": []
+ }
+}
