@@ -236,3 +236,5 @@ DRAWFORM_TERRAFORM=$(which terraform) DRAWFORM_VALIDATE=1 TF_PLUGIN_CACHE_DIR=~/
 ```
 
 The second command downloads the AWS, Google and AzureRM providers (about 1 GB) and runs `terraform validate` on every golden output.
+
+CI runs the unit tests on Python 3.10 to 3.13, and `terraform fmt -check` and `terraform validate` on every golden output, for every pull request and every push to main.
