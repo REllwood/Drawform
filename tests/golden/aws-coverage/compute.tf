@@ -32,6 +32,10 @@ resource "aws_instance" "bastion" {
   tags = {
     Name = "${var.name_prefix}-bastion"
   }
+
+  lifecycle {
+    ignore_changes = [ami]
+  }
 }
 
 data "aws_ami" "al2023_arm64" {
@@ -186,8 +190,8 @@ resource "aws_ecs_service" "checkout" {
     container_port   = 8080
   }
 
-  depends_on                        = [aws_lb_listener.public_alb_https]
   health_check_grace_period_seconds = 60
+  depends_on                        = [aws_lb_listener.internal_nlb_tcp, aws_lb_listener.public_alb_https]
 }
 
 resource "aws_cloudwatch_log_group" "internal_handler" {
@@ -264,15 +268,16 @@ resource "aws_cloudwatch_log_group" "webhook" {
 }
 
 resource "aws_lambda_function" "webhook" {
-  function_name = "${var.name_prefix}-webhook"
-  role          = aws_iam_role.webhook.arn
-  runtime       = "provided.al2023"
-  handler       = "bootstrap"
-  filename      = var.webhook_package
-  architectures = ["arm64"]
-  memory_size   = 256
-  timeout       = 30
-  depends_on    = [aws_cloudwatch_log_group.webhook]
+  function_name    = "${var.name_prefix}-webhook"
+  role             = aws_iam_role.webhook.arn
+  runtime          = "provided.al2023"
+  handler          = "bootstrap"
+  filename         = var.webhook_package
+  source_code_hash = filebase64sha256(var.webhook_package)
+  architectures    = ["arm64"]
+  memory_size      = 256
+  timeout          = 30
+  depends_on       = [aws_cloudwatch_log_group.webhook]
 }
 
 resource "aws_lambda_function_url" "webhook" {

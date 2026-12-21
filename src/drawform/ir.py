@@ -14,6 +14,22 @@ CLOUDS = ("aws", "gcp", "azure")
 CLOUD_NAMES = {"aws": "AWS", "gcp": "Google Cloud", "azure": "Azure"}
 
 
+class Props(dict):
+    """The options of one component. Remembers which ones a generator looked at."""
+
+    def __init__(self, *args: object, **kwargs: object) -> None:
+        super().__init__(*args, **kwargs)
+        self.seen: set[str] = set()
+
+    def get(self, key, default=None):  # type: ignore[no-untyped-def]
+        self.seen.add(key)
+        return super().get(key, default)
+
+    def __getitem__(self, key):  # type: ignore[no-untyped-def]
+        self.seen.add(key)
+        return super().__getitem__(key)
+
+
 @dataclass
 class Component:
     id: str
@@ -23,8 +39,12 @@ class Component:
     variant: Optional[str] = None
     name: str = ""
     """Terraform identifier, unique within the architecture."""
-    props: dict[str, str] = field(default_factory=dict)
-    """Normalised options from shape data and label hints."""
+    slug: str = ""
+    """Name for the cloud resource, unique within the architecture."""
+    props: Props = field(default_factory=Props)
+    """Checked options from shape data and label hints. Memory is in MB and storage in GB."""
+    given: set[str] = field(default_factory=set)
+    """The options that came from shape data, not from the label."""
     passthrough: dict[str, str] = field(default_factory=dict)
     """`tf.<attribute>` values from shape data, written verbatim to the resource."""
     parent_id: Optional[str] = None
@@ -65,7 +85,11 @@ class Relation:
     confidence: float = 1.0
     evidence: list[str] = field(default_factory=list)
     props: dict[str, str] = field(default_factory=dict)
-    """Details read from the connector label: port, path and access (read or write)."""
+    """Details read from the connector label: port, protocol and access (read or write)."""
+    paths: list[str] = field(default_factory=list)
+    """URL paths on the connector label. Empty means every path."""
+    line_ids: list[str] = field(default_factory=list)
+    """Every connector this relation was read from."""
 
 
 @dataclass

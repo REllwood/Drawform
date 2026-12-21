@@ -1,5 +1,5 @@
 resource "aws_lb" "internal_nlb" {
-  name               = trimsuffix(substr("${var.name_prefix}-internal-nlb", 0, 32), "-")
+  name               = "${local.short_prefix}-internal-nlb"
   load_balancer_type = "network"
   internal           = true
   security_groups    = [aws_security_group.internal_nlb.id]
@@ -7,7 +7,7 @@ resource "aws_lb" "internal_nlb" {
 }
 
 resource "aws_lb" "public_alb" {
-  name                       = trimsuffix(substr("${var.name_prefix}-public-alb", 0, 32), "-")
+  name                       = "${var.name_prefix}-public-alb"
   load_balancer_type         = "application"
   internal                   = false
   security_groups            = [aws_security_group.public_alb.id]
@@ -31,12 +31,12 @@ resource "aws_route53_zone" "zone" {
 }
 
 resource "aws_lb_target_group" "public_alb_internal_handler" {
-  name        = trimsuffix(substr("${var.name_prefix}-public-alb-internal-handler", 0, 32), "-")
+  name        = "${local.short_prefix}-public-alb-inte-5ffc"
   target_type = "lambda"
 }
 
 resource "aws_lambda_permission" "public_alb_internal_handler" {
-  statement_id  = "AllowExecutionFromALB"
+  statement_id  = "allow-public-alb"
   action        = "lambda:InvokeFunction"
   function_name = aws_lambda_function.internal_handler.function_name
   principal     = "elasticloadbalancing.amazonaws.com"
@@ -50,7 +50,7 @@ resource "aws_lb_target_group_attachment" "public_alb_internal_handler" {
 }
 
 resource "aws_lb_target_group" "public_alb_checkout" {
-  name        = trimsuffix(substr("${var.name_prefix}-public-alb-checkout", 0, 32), "-")
+  name        = "${local.short_prefix}-public-alb-checkout"
   target_type = "ip"
   port        = 8080
   protocol    = "HTTP"
@@ -63,7 +63,7 @@ resource "aws_lb_target_group" "public_alb_checkout" {
 }
 
 resource "aws_lb_target_group" "internal_nlb_checkout" {
-  name        = trimsuffix(substr("${var.name_prefix}-internal-nlb-checkout", 0, 32), "-")
+  name        = "${local.short_prefix}-internal-nlb-ch-19cc"
   target_type = "ip"
   port        = 8080
   protocol    = "TCP"
@@ -82,7 +82,7 @@ resource "aws_apigatewayv2_integration" "public_api_internal_handler" {
 }
 
 resource "aws_lambda_permission" "public_api_internal_handler" {
-  statement_id  = "AllowExecutionFromAPIGateway"
+  statement_id  = "allow-public-api"
   action        = "lambda:InvokeFunction"
   function_name = aws_lambda_function.internal_handler.function_name
   principal     = "apigateway.amazonaws.com"

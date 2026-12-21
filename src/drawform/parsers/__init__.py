@@ -4,16 +4,14 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from typing import Any, Union
 
 from ..model import Diagram
 from . import lucid_api, lucid_csv, lucid_import
+from ._json import UnknownFormat
 
 FORMATS = ("lucid-api", "lucid-csv", "lucid-standard-import")
-
-
-class UnknownFormat(ValueError):
-    pass
 
 
 def parse(source: Union[dict, str, bytes, os.PathLike], fmt: str = "auto") -> Diagram:
@@ -32,22 +30,34 @@ def parse(source: Union[dict, str, bytes, os.PathLike], fmt: str = "auto") -> Di
             return parse(fh.read(), fmt)
     if isinstance(source, bytes):
         if source[:2] == b"PK":
-            return lucid_import.parse(lucid_import.read_lucid_zip(source))
-        source = source.decode("utf-8-sig")
+            return _parse_json(lucid_import.read_lucid_zip(source), "lucid-standard-import")
+        try:
+            source = source.decode("utf-16" if source[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig")
+        except UnicodeDecodeError:
+            raise UnknownFormat("The file is not text, so it is not a Lucid JSON or CSV export") from None
     if isinstance(source, str):
-        stripped = source.lstrip("﻿").lstrip()
+        stripped = source.lstrip("\ufeff").lstrip()
         if fmt == "lucid-csv" or (fmt == "auto" and not stripped.startswith(("{", "["))):
             if fmt == "auto" and not lucid_csv.looks_like(stripped):
+                if "\n" not in stripped and re.search(r"\.(csv|json|lucid)$", stripped, re.IGNORECASE):
+                    raise FileNotFoundError(f"There is no file {stripped!r}")
                 raise UnknownFormat("Text is neither Lucid JSON nor a Lucid 'CSV of shape data' export")
             return lucid_csv.parse(stripped)
-        source = json.loads(stripped)
-    if isinstance(source, dict):
-        if fmt == "lucid-api" or (fmt == "auto" and lucid_api.looks_like(source)):
-            return lucid_api.parse(source)
-        if fmt == "lucid-standard-import" or (fmt == "auto" and lucid_import.looks_like(source)):
-            return lucid_import.parse(source)
-        raise UnknownFormat("JSON is neither Lucid document contents nor Lucid Standard Import")
-    raise UnknownFormat(f"Cannot read a {type(source).__name__} as a Lucid document")
+        try:
+            source = json.loads(stripped)
+        except (json.JSONDecodeError, RecursionError) as exc:
+            raise UnknownFormat(f"The JSON cannot be read: {exc}") from None
+    return _parse_json(source, fmt)
+
+
+def _parse_json(doc: Any, fmt: str) -> Diagram:
+    if not isinstance(doc, dict):
+        raise UnknownFormat(f"Cannot read a {type(doc).__name__} as a Lucid document")
+    if fmt == "lucid-api" or (fmt == "auto" and lucid_api.looks_like(doc)):
+        return lucid_api.parse(doc)
+    if fmt == "lucid-standard-import" or (fmt == "auto" and lucid_import.looks_like(doc)):
+        return lucid_import.parse(doc)
+    raise UnknownFormat("JSON is neither Lucid document contents nor Lucid Standard Import")
 
 
 def _is_path(text: str) -> bool:

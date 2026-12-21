@@ -268,10 +268,6 @@ resource "aws_route_table_association" "data_subnet_b" {
   route_table_id = aws_route_table.nat_gateway_private.id
 }
 
-data "aws_ec2_managed_prefix_list" "cloudfront" {
-  name = "com.amazonaws.global.cloudfront.origin-facing"
-}
-
 resource "aws_vpc_security_group_ingress_rule" "web_alb_from_cloudfront_80" {
   security_group_id = aws_security_group.web_alb.id
   description       = "CloudFront origin-facing servers only"
@@ -279,4 +275,8 @@ resource "aws_vpc_security_group_ingress_rule" "web_alb_from_cloudfront_80" {
   from_port         = 80
   to_port           = 80
   prefix_list_id    = data.aws_ec2_managed_prefix_list.cloudfront.id
+}
+
+data "aws_ec2_managed_prefix_list" "cloudfront" {
+  name = "com.amazonaws.global.cloudfront.origin-facing"
 }

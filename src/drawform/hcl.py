@@ -134,7 +134,9 @@ def _escape(text: str) -> str:
             out.append(ch + ch + "{")
             i += 1
         elif ord(ch) < 0x20 or ord(ch) == 0x7F:
-            out.append(f"\\u{ord(ch):04x}")
+            pass  # No cloud accepts control characters in a name or description.
+        elif 0xD800 <= ord(ch) <= 0xDFFF:
+            out.append("\ufffd")  # Half of a broken emoji. It cannot be written as UTF-8.
         else:
             out.append(ch)
         i += 1

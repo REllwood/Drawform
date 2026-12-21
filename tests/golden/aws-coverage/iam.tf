@@ -183,8 +183,6 @@ resource "aws_iam_role_policy_attachment" "webhook_awslambda_basic_execution_rol
   policy_arn = "arn:${data.aws_partition.current.partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
 }
 
-data "aws_caller_identity" "current" {}
-
 resource "aws_iam_role_policy" "platform_access" {
   name = "access"
   role = aws_iam_role.platform_nodes.name
@@ -277,12 +275,6 @@ resource "aws_iam_role_policy" "exporter_access" {
         ]
         Resource = [aws_sqs_queue.jobs.arn]
       },
-      {
-        Sid      = "JobsKey"
-        Effect   = "Allow"
-        Action   = ["kms:Decrypt"]
-        Resource = [aws_kms_key.ledger_key.arn]
-      },
     ]
   })
 }
@@ -310,12 +302,6 @@ resource "aws_iam_role_policy" "internal_handler_access" {
         Effect   = "Allow"
         Action   = ["sns:Publish"]
         Resource = [aws_sns_topic.alerts.arn]
-      },
-      {
-        Sid      = "AlertsWriteKey"
-        Effect   = "Allow"
-        Action   = ["kms:Decrypt", "kms:GenerateDataKey*"]
-        Resource = [aws_kms_key.ledger_key.arn]
       },
     ]
   })

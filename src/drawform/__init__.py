@@ -13,7 +13,6 @@ a "CSV of shape data" export, or a Standard Import `.lucid` file.
 from __future__ import annotations
 
 import os
-import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Optional, Union
@@ -21,9 +20,9 @@ from typing import Any, Optional, Union
 from .generators import GENERATORS, Settings
 from .ir import CLOUDS, Architecture
 from .model import Diagram
-from .naming import kebab
+from .naming import prefix_from, prefix_problem
 from .parsers import UnknownFormat, parse
-from .report import Report
+from .report import ConversionError, Report
 from .topology import Options, build
 
 __version__ = "0.1.0"
@@ -43,21 +42,14 @@ __all__ = [
 ]
 
 
-PREFIX_RE = re.compile(r"^[a-z][a-z0-9-]{1,20}$")
-
 # Warnings that mean the output may not match the diagram. Strict mode fails on
 # these. Other warnings are advice about the generated infrastructure.
 STRICT_CODES = frozenset({
     "low-confidence", "unsupported-service", "unknown-cloud", "ambiguous-direction",
     "unsupported-connection", "cross-cloud", "unreachable", "placement-unknown",
     "ambiguous-vpc", "multiple-regions", "bad-parent", "bad-region", "expression-blocked", "parse",
+    "dangling-connection", "cloud-conflict", "several-pages", "bad-cidr", "ignored-option",
 })
-
-
-class ConversionError(RuntimeError):
-    def __init__(self, message: str, report: Report) -> None:
-        super().__init__(message)
-        self.report = report
 
 
 @dataclass
@@ -90,14 +82,6 @@ class ConversionResult:
         return written
 
 
-def _prefix(title: str) -> str:
-    base = kebab(title or "app", fallback="app", max_len=20).strip("-")
-    if not base or not base[0].isalpha():
-        base = "app-" + base if base else "app"
-    base = re.sub(r"-+", "-", base)[:21].strip("-")
-    return base if len(base) >= 2 else "app"
-
-
 def analyse(source: Union[dict, str, bytes, os.PathLike, Diagram], options: Optional[Options] = None) -> tuple[Architecture, Report]:
     """Parse and classify a diagram without generating Terraform."""
     diagram = source if isinstance(source, Diagram) else parse(source)
@@ -115,11 +99,11 @@ def convert(
     when no cloud resources were found at all.
     """
     options = options or Options()
-    if options.name_prefix is not None and not PREFIX_RE.match(options.name_prefix):
-        raise ValueError("name_prefix must be 2 to 21 lowercase letters, digits or hyphens, starting with a letter")
+    if options.name_prefix is not None and (problem := prefix_problem(options.name_prefix)):
+        raise ValueError(f"name_prefix {options.name_prefix!r} cannot be used. {problem}")
     diagram = source if isinstance(source, Diagram) else parse(source)
     arch, report = build(diagram, options)
-    prefix = options.name_prefix or _prefix(diagram.title)
+    prefix = options.name_prefix or prefix_from(diagram.title)
     modules: dict[str, dict[str, str]] = {}
     for cloud in report.clouds:
         generator = GENERATORS[cloud](

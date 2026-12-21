@@ -8,12 +8,13 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional, Union
 
+from .. import cidr as cidrlib
 from .. import hcl
 from ..catalog import KINDS
 from ..hcl import Block, Comment, Expr
-from ..ir import Architecture, Component, Relation
-from ..naming import kebab, snake
-from ..report import Report
+from ..ir import CLOUD_NAMES, Architecture, Component, Relation
+from ..naming import PREFIX_MAX, PREFIX_PATTERN, PREFIX_RULE, RESERVED_STARTS, shorten, snake
+from ..report import ConversionError, Report
 
 SECTIONS = [
     ("versions", "versions.tf"),
@@ -82,7 +83,6 @@ class Module:
         self.provider_blocks: list[Block] = []
         self.extra_files: dict[str, str] = {}
         self.addresses: dict[str, list[str]] = defaultdict(list)
-        self.primary: dict[str, Block] = {}
         self._resources: dict[tuple[str, str], Block] = {}
         self._data: dict[tuple[str, str], Block] = {}
 
@@ -104,7 +104,6 @@ class Module:
         self.sections[section].append(block)
         if component is not None:
             self.addresses[component.id].append(f"{rtype}.{name}")
-            self.primary.setdefault(component.id, block)
         return block
 
     def data(self, section: str, dtype: str, name: str) -> tuple[Block, bool]:
@@ -116,6 +115,15 @@ class Module:
         self._data[key] = block
         self.sections[section].append(block)
         return block, True
+
+    def drop(self, section: str, block: Block) -> None:
+        """Take back a resource that turned out not to be needed."""
+        self.sections[section].remove(block)
+        rtype, name = block.labels
+        del self._resources[(rtype, name)]
+        for addresses in self.addresses.values():
+            if f"{rtype}.{name}" in addresses:
+                addresses.remove(f"{rtype}.{name}")
 
     def comment(self, section: str, text: str) -> None:
         self.sections[section].append(Comment(text))
@@ -220,12 +228,16 @@ def literal(value: str, allow_expressions: bool = False) -> Any:
     return v
 
 
-def apply_passthrough(block: Block, attrs: dict[str, str], allow_expressions: bool = False) -> list[str]:
-    """Set `tf.` attributes on a block. Dotted keys create nested blocks."""
-    applied = []
+def apply_passthrough(block: Block, attrs: dict[str, str], allow_expressions: bool = False) -> tuple[list[str], list[str]]:
+    """Set `tf.` attributes on a block and return the ones applied and refused.
+
+    Dotted keys create nested blocks.
+    """
+    applied, refused = [], []
     for key in sorted(attrs):
         parts = [p for p in key.split(".") if p]
         if not parts or not all(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]*", p) for p in parts):
+            refused.append(key)
             continue
         target = block
         for part in parts[:-1]:
@@ -235,11 +247,43 @@ def apply_passthrough(block: Block, attrs: dict[str, str], allow_expressions: bo
         target.body = [item for item in target.body if not (isinstance(item, hcl.Attr) and item.name == name)]
         target.set(name, literal(attrs[key], allow_expressions))
         applied.append(key)
-    return applied
+    return applied, refused
+
+
+# Options that placement and naming use before any generator runs.
+SETTLED = {"cloud", "service", "name", "resource_name", "skip", "region", "zone", "variant", "parent", "terraform_type", "role", "cidr"}
+SHORT_PREFIX_MAX = 11
+
+
+RESERVED_DATABASES = {
+    "admin", "database", "databases", "db", "default", "group", "index", "information_schema", "key", "master", "model", "msdb", "mysql", "order",
+    "performance_schema", "postgres", "public", "rdsadmin", "schema", "select", "session_user", "sys", "system", "table", "template0", "template1", "tempdb", "test", "user", "users",
+    "azure_maintenance", "azure_sys",
+}
+
+
+def database_name(c: Component) -> str:
+    """A database name that no engine reserves or creates by itself."""
+    name = snake(c.label or c.name, fallback="app")[:60]
+    return f"{name}_db" if name in RESERVED_DATABASES else name
+
+
+def scaling(c: Component, low: int, high: int, desired: Optional[int] = None) -> tuple[int, int, int]:
+    """Minimum, desired and maximum size, always in that order. Stated values win over defaults."""
+    given = {k: c.int_prop(k, 0) for k in ("min", "count", "max") if c.props.get(k)}
+    if "max" in given:
+        given["max"] = max(given["max"], given.get("min", 0), 1)
+    bounds = [v for k, v in given.items()]
+    low = given.get("min", min([low, *bounds]))
+    want = given.get("count", max(low, min(desired if desired is not None else low, given.get("max", high))))
+    top = given.get("max", max(high, want, low))
+    return low, min(max(want, low), max(top, want)), max(top, want)
 
 
 class BaseGenerator:
     cloud = ""
+    main: dict[str, tuple[str, ...]] = {}
+    """The resource types that `tf.` shape data reaches, per component kind."""
 
     def __init__(self, arch: Architecture, report: Report, settings: Settings) -> None:
         self.arch = arch
@@ -265,16 +309,155 @@ class BaseGenerator:
         c = self.arch.get(component_id)
         return c if c is not None and c.cloud == self.cloud else None
 
+    def within(self, c: Component, *kinds: str) -> Optional[Component]:
+        """The nearest enclosing box of these kinds that belongs to this cloud."""
+        return next((a for a in self.arch.ancestors(c) if a.kind in kinds and a.cloud == self.cloud), None)
+
+    def main_block(self, c: Component) -> Optional[Block]:
+        for address in self.m.addresses.get(c.id, []):
+            rtype, name = address.split(".", 1)
+            if rtype in self.main.get(c.kind, ()):
+                return self.m.get(rtype, name)
+        return None
+
     def label(self, c: Component) -> str:
         return c.label or KINDS[c.kind].title if c.kind in KINDS else (c.label or c.kind)
 
-    def res_name(self, c: Component, max_len: int = 40) -> Expr:
+    def slug(self, c: Component, max_len: int = 40) -> str:
+        """The component's unique cloud name, cut to length without losing uniqueness."""
+        return shorten(c.slug or c.name.replace("_", "-"), max_len)
+
+    def named(self, stem: str, limit: int = 100, end: str = "") -> Expr:
+        """`${var.name_prefix}-stem` plus an ending, within a length limit for every valid prefix.
+
+        Stems are unique, so they are cut with a hash. Where the limit leaves
+        little room, the prefix is the part that gets shorter.
+        """
+        room = limit - PREFIX_MAX - 1 - len(end)
+        if room >= min(len(stem), 16):
+            return hcl.template(Expr("var.name_prefix"), "-" + shorten(stem, min(room, 40)) + end)
+        self.m.locals.setdefault("short_prefix", Expr(
+            f'length(var.name_prefix) <= {SHORT_PREFIX_MAX} ? var.name_prefix : "${{trimsuffix(substr(var.name_prefix, 0, 6), "-")}}-${{substr(sha1(var.name_prefix), 0, 4)}}"'
+        ))
+        return hcl.template(Expr("local.short_prefix"), "-" + shorten(stem, limit - SHORT_PREFIX_MAX - 1 - len(end)) + end)
+
+    def res_name(self, c: Component, limit: int = 100, end: str = "") -> Expr:
         """A cloud resource name like "${var.name_prefix}-orders-db"."""
-        suffix = kebab(c.props.get("resource_name") or c.label or c.name, fallback=c.name.replace("_", "-"), max_len=max_len)
-        return hcl.template(Expr("var.name_prefix"), "-" + suffix)
+        return self.named(self.slug(c), limit, end)
 
     def env_name(self, c: Component, suffix: str) -> str:
-        return (snake(c.label or c.name, fallback=c.name) + "_" + suffix).upper()
+        return f"{c.name}_{suffix}".upper()
+
+    def pick_region(self, default: str) -> str:
+        regions = sorted({c.props["region"] for c in self.comps if c.props.get("region")})
+        if len(regions) > 1 and not self.settings.region:
+            self.warn("multiple-regions", f"The diagram shows several {CLOUD_NAMES[self.cloud]} regions ({', '.join(regions)}). Everything is generated in {regions[0]}")
+        return self.settings.region or (regions[0] if regions else default)
+
+    def prefix_variable(self) -> None:
+        checks = [f'can(regex("{PREFIX_PATTERN}", var.name_prefix))', "length(var.name_prefix) >= 2", f"length(var.name_prefix) <= {PREFIX_MAX}"]
+        checks += [f'!startswith("${{var.name_prefix}}-", "{start}")' for start in RESERVED_STARTS]
+        self.m.variable("name_prefix", "string", "Prefix for resource names.", self.settings.name_prefix,
+                        validation=(" && ".join(checks + ['!strcontains(var.name_prefix, "google")']), f"{PREFIX_RULE}, not internal-, sg- or a Google name."))
+
+    # -- addresses -----------------------------------------------------------
+
+    def plan_addresses(self, networks: tuple[int, int], subnets: tuple[int, int], contained: bool = True) -> None:
+        """Settle every address range before anything uses one.
+
+        `networks` and `subnets` are the largest and smallest prefix lengths the
+        cloud accepts. `contained` says whether a subnet must sit inside its
+        network's range. Ranges that cannot work are reported and replaced.
+        """
+        self.nets: dict[str, cidrlib.Network] = {}
+        vpcs = self.of("network.vpc")
+        drawn: dict[str, list[Component]] = defaultdict(list)
+        for sub in self.of("network.subnet"):
+            home = self.within(sub, "network.vpc") or (vpcs[0] if vpcs else None)
+            drawn[home.id if home else ""].append(sub)
+
+        def usable(c: Component, sizes: tuple[int, int]) -> Optional[cidrlib.Network]:
+            text = c.props.get("cidr")
+            net = cidrlib.parse(text)
+            if net is not None and sizes[0] <= net.prefixlen <= sizes[1]:
+                return net
+            if text:
+                self._bad_range(c, text, f"is not an IPv4 range between /{sizes[0]} and /{sizes[1]}")
+            return None
+
+        stated = {c.id: usable(c, networks) for c in vpcs}
+        inner = {c.id: usable(c, subnets) for subs in drawn.values() for c in subs}
+        for home in [c.id for c in vpcs] + [""]:
+            ranges = [inner[s.id] for s in drawn[home] if inner[s.id]]
+            if stated.get(home) is None and ranges:
+                stated[home] = cidrlib.enclosing(ranges[0], networks[0])
+        pool = cidrlib.NetworkRanges(net for net in stated.values() if net)
+        for home in [c.id for c in vpcs] + [""]:
+            net = self.nets[home] = stated.get(home) or pool.next()
+            taken: list[cidrlib.Network] = []
+            for sub in drawn[home]:
+                wanted = inner[sub.id]
+                if wanted is None:
+                    continue
+                if contained and not wanted.subnet_of(net):
+                    self._bad_range(sub, str(wanted), f"is outside its network, {net}")
+                elif any(wanted.overlaps(t) for t in taken):
+                    self._bad_range(sub, str(wanted), "overlaps another subnet")
+                else:
+                    taken.append(wanted)
+                    self.nets[sub.id] = wanted
+            self.h[home or "implicit"]["alloc"] = cidrlib.Allocator(net, cidrlib.child_prefix(net, len(drawn[home]) + 2), taken)
+        self.more_ranges = pool
+
+    def _bad_range(self, c: Component, text: str, why: str) -> None:
+        self.warn("bad-cidr", f'"{self.label(c)}": {text} {why}, so another range was chosen', c)
+
+    def next_range(self, vpc: Component) -> cidrlib.Network:
+        try:
+            return self.h[vpc.id]["alloc"].next()
+        except cidrlib.NoRoom as exc:
+            message = f'"{self.label(vpc)}": {exc}. Draw a larger range, or remove it to let drawform choose'
+            self.error("no-address-space", message, vpc)
+            raise ConversionError(message, self.report) from None
+
+    def _public_ingress(self, c: Component) -> bool:
+        return any(r.verb == "ingress" and r.target == c.id for r in self.relations)
+
+    def connector_ports(self, c: Component, *verbs: str) -> set[int]:
+        """Ports that connectors name for a component."""
+        return {int(r.props["port"]) for r in self.relations if r.target == c.id and r.verb in (verbs or ("ingress", "routes", "connects")) and r.props.get("port")}
+
+    def port_of(self, c: Component, default: int) -> int:
+        """The port a component listens on: its own, or else the one its connectors name."""
+        ports = self.connector_ports(c)
+        return c.int_prop("port", min(ports) if ports else default)
+
+    def engine_of(self, c: Component) -> str:
+        engine = (c.props.get("engine") or "postgres").lower().replace(" ", "")
+        return {"postgresql": "postgres", "pg": "postgres", "mssql": "sqlserver"}.get(engine, engine)
+
+    def runtime_of(self, c: Component, offered: dict[str, tuple[str, ...]]) -> Optional[tuple[str, Optional[str]]]:
+        """Language and version of a function, checked against what the cloud runs.
+
+        A language with no versions gives None as its version. Anything the
+        cloud does not run is reported, and the function is not generated.
+        """
+        text = c.props.get("runtime") or "python"
+        m = re.fullmatch(r"(python|node(?:\.?js)?|javascript|typescript|java|go(?:lang)?|rust|ruby|php|dotnet|\.net|c#)[\s_-]*v?(\d+(?:\.\d+)?)?(?:\.x)?", text.strip().lower())
+        family = {"javascript": "node", "typescript": "node", "golang": "go", ".net": "dotnet", "c#": "dotnet"}.get(m.group(1), m.group(1)) if m else ""
+        family = "node" if family.startswith("node") else family
+        if family in offered:
+            versions, wanted = offered[family], m.group(2)
+            if not versions:
+                return family, None
+            if wanted and family in ("python", "ruby", "php", "go") and "." not in wanted and len(wanted) > 1:
+                wanted = f"{wanted[0]}.{wanted[1:]}"  # Google writes python312.
+            match = next((v for v in versions if wanted is None or v == wanted or v.startswith(f"{wanted}.")), None)
+            if match:
+                return family, match
+        choices = ", ".join(f"{name} {'/'.join(sorted(v))}".strip() for name, v in offered.items())
+        self.skip(c, "unsupported-runtime", f'"{self.label(c)}" uses runtime "{text}", which {CLOUD_NAMES[self.cloud]} functions do not offer here. Set shape data runtime to one of: {choices}')
+        return None
 
     def info(self, code: str, message: str, c: Optional[Component] = None) -> None:
         self.report.add("info", code, message, c.id if c else None, c.page_id if c else None)
@@ -295,13 +478,13 @@ class BaseGenerator:
 
     def effect(self, rel: Relation, text: str) -> None:
         for decision in self.report.relations:
-            if decision.line_id == rel.id:
+            if decision.line_id in rel.line_ids:
                 decision.effects.append(text)
 
     def unwired(self, rel: Relation, why: str) -> None:
         src, dst = self.arch.get(rel.source), self.arch.get(rel.target)
         for decision in self.report.relations:
-            if decision.line_id == rel.id:
+            if decision.line_id in rel.line_ids:
                 decision.status = "unsupported"
                 decision.evidence.append(why)
         self.warn(
@@ -312,6 +495,8 @@ class BaseGenerator:
     # -- driver --------------------------------------------------------------
 
     def generate(self) -> Module:
+        for c in self.comps:
+            c.props.seen.clear()
         self.setup()
         for kind in BUILD_ORDER:
             builder: Optional[Callable[[Component], None]] = getattr(self, "build_" + kind.replace(".", "_"), None)
@@ -334,11 +519,8 @@ class BaseGenerator:
             handler(rel, self.arch.get(rel.source), self.arch.get(rel.target))
         self.finish()
         for c in self.comps:
-            if c.passthrough and c.id in self.m.primary and c.kind != "passthrough":
-                applied = apply_passthrough(self.m.primary[c.id], c.passthrough, self.settings.allow_expressions)
-                self._expression_note(c)
-                if applied:
-                    self.info("passthrough", f'"{self.label(c)}": set {", ".join(applied)} from shape data', c)
+            if c.id not in self.skipped and not c.props.get("absorbed_by"):
+                self._apply_shape_data(c)
         for c in self.comps:
             decision = self.report.shape(c.id)
             if decision is not None:
@@ -347,6 +529,27 @@ class BaseGenerator:
                 if absorbed:
                     decision.addresses = list(self.m.addresses.get(absorbed, []))
         return self.m
+
+    def _apply_shape_data(self, c: Component) -> None:
+        """Write `tf.` attributes, and report every option that had no effect."""
+        if c.passthrough and c.kind != "passthrough":
+            block = self.main_block(c)
+            if block is None:
+                self.warn("ignored-option", f'"{self.label(c)}": {", ".join("tf." + k for k in sorted(c.passthrough))} not applied, because the shape has no resource of its own', c)
+            else:
+                applied = self._passthrough(block, c)
+                if applied:
+                    self.info("passthrough", f'"{self.label(c)}": set {", ".join(applied)} from shape data', c)
+        unused = sorted(c.given - c.props.seen - SETTLED)
+        if unused and c.kind != "passthrough" and KINDS[c.kind].resource:
+            self.warn("ignored-option", f'"{self.label(c)}": {", ".join(unused)} has no effect on this kind of shape on {CLOUD_NAMES[self.cloud]}', c)
+
+    def _passthrough(self, block: Block, c: Component) -> list[str]:
+        applied, refused = apply_passthrough(block, c.passthrough, self.settings.allow_expressions)
+        self._expression_note(c)
+        if refused:
+            self.error("bad-shape-data", f'"{self.label(c)}": {", ".join("tf." + k for k in refused)} is not a valid Terraform attribute name', c)
+        return applied
 
     def setup(self) -> None:  # pragma: no cover - overridden
         raise NotImplementedError
@@ -360,8 +563,7 @@ class BaseGenerator:
             self.error("bad-shape-data", f'terraform_type "{rtype}" is not a valid resource type', c)
             return
         block = self.m.resource("custom", rtype, c.name, c)
-        apply_passthrough(block, c.passthrough, self.settings.allow_expressions)
-        self._expression_note(c)
+        self._passthrough(block, c)
         self.warn("passthrough", f'"{self.label(c)}" emitted as {rtype}.{block.labels[1]} from shape data. drawform does not check its attributes', c)
 
     def _expression_note(self, c: Component) -> None:

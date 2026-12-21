@@ -8,29 +8,30 @@ Manager, and least-privilege IAM built from the diagram's connectors.
 from __future__ import annotations
 
 import re
-from typing import Any, Optional
+import unicodedata
+from collections import Counter
+from typing import Any, Optional, Union
 
-from .. import cidr as cidrlib
+from ..catalog import KINDS
 from ..hcl import Attr, Block, Expr, jsonencode, template
 from ..ir import Component, Relation
 from ..naming import kebab, snake
-from .base import BaseGenerator
-from .stubs import function_stub
+from ..paths import read_path
+from .base import BaseGenerator, database_name, scaling
+from .stubs import function_stub, usable_name
 
 AWS_VERSION = "~> 6.0"
 ARCHIVE_VERSION = "~> 2.4"
 DB_PORTS = {"postgres": 5432, "mysql": 3306, "mariadb": 3306, "sqlserver": 1433, "aurora-postgresql": 5432, "aurora-mysql": 3306}
+# Lambda runtimes per language, the default first. No version means a custom runtime.
 RUNTIMES = {
-    "python": "python3.12",
-    "python3": "python3.12",
-    "node": "nodejs22.x",
-    "nodejs": "nodejs22.x",
-    "javascript": "nodejs22.x",
-    "typescript": "nodejs22.x",
-    "java": "java21",
-    "dotnet": "dotnet8",
-    "go": "provided.al2023",
-    "rust": "provided.al2023",
+    "python": ("3.12", "3.10", "3.11", "3.13", "3.14"),
+    "node": ("22", "20", "24"),
+    "java": ("21", "11", "17", "25"),
+    "dotnet": ("8", "10"),
+    "ruby": ("3.4", "3.2", "3.3"),
+    "go": (),
+    "rust": (),
 }
 
 
@@ -44,19 +45,39 @@ def _arm(size: str) -> bool:
 
 class AwsGenerator(BaseGenerator):
     cloud = "aws"
+    main = {
+        "network.vpc": ("aws_vpc",),
+        "network.subnet": ("aws_subnet",),
+        "network.security_group": ("aws_security_group",),
+        "network.internet_gateway": ("aws_internet_gateway",),
+        "network.nat_gateway": ("aws_nat_gateway",),
+        "security.kms": ("aws_kms_key",),
+        "security.secret": ("aws_secretsmanager_secret",),
+        "storage.object": ("aws_s3_bucket",),
+        "database.nosql": ("aws_dynamodb_table",),
+        "database.sql": ("aws_db_instance", "aws_rds_cluster"),
+        "database.cache": ("aws_elasticache_replication_group",),
+        "messaging.topic": ("aws_sns_topic",),
+        "messaging.queue": ("aws_sqs_queue",),
+        "devops.container_registry": ("aws_ecr_repository",),
+        "compute.vm": ("aws_instance",),
+        "compute.autoscaling": ("aws_autoscaling_group",),
+        "compute.kubernetes": ("aws_eks_cluster",),
+        "compute.container_service": ("aws_ecs_service",),
+        "compute.function": ("aws_lambda_function",),
+        "edge.load_balancer": ("aws_lb",),
+        "edge.api_gateway": ("aws_apigatewayv2_api",),
+        "edge.cdn": ("aws_cloudfront_distribution",),
+        "edge.dns": ("aws_route53_zone",),
+    }
 
     # ------------------------------------------------------------------ setup
 
     def setup(self) -> None:
         m = self.m
         m.require("aws", "hashicorp/aws", self.settings.provider_versions.get("aws", AWS_VERSION))
-        regions = sorted({c.props["region"] for c in self.comps if c.props.get("region")})
-        region = self.settings.region or (regions[0] if regions else "us-east-1")
-        if len(regions) > 1 and not self.settings.region:
-            self.warn("multiple-regions", f"The diagram shows several AWS regions ({', '.join(regions)}). Everything is generated in {region}")
-        m.variable("region", "string", "AWS region to deploy into.", region)
-        m.variable("name_prefix", "string", "Prefix for resource names.", self.settings.name_prefix,
-                   validation=("can(regex(\"^[a-z][a-z0-9-]{1,20}$\", var.name_prefix))", "Use 2 to 21 lowercase letters, digits or hyphens, starting with a letter."))
+        m.variable("region", "string", "AWS region to deploy into.", self.pick_region("us-east-1"))
+        self.prefix_variable()
         m.variable("deletion_protection", "bool", "Protect databases from accidental deletion.", True)
         m.variable("tags", "map(string)", "Tags added to every resource.", {})
         provider = Block("provider", ["aws"])
@@ -64,17 +85,14 @@ class AwsGenerator(BaseGenerator):
         dt = provider.block("default_tags")
         dt.set("tags", Expr('merge({ Project = var.name_prefix, ManagedBy = "terraform" }, var.tags)'))
         m.provider_blocks.append(provider)
-        self.vpc_alloc = cidrlib.vpc_ranges(
-            cidrlib.parse(c.props.get("cidr")) for c in self.of("network.vpc")
-        )
+        self.plan_addresses(networks=(16, 28), subnets=(16, 28))
         self.policies: dict[str, list[dict[str, Any]]] = {}
         self.principal_roles: dict[str, Expr] = {}
         self.bucket_policies: dict[str, list[dict[str, Any]]] = {}
-        self.bucket_notifications: dict[str, list[tuple[Component, Relation]]] = {}
+        self.bucket_notifications: dict[str, Component] = {}
         self.queue_policies: dict[str, list[dict[str, Any]]] = {}
-        self.lb_targets: dict[str, list[dict[str, Any]]] = {}
         self.implicit_vpc: Optional[Component] = None
-        self.key_services: dict[str, set[str]] = {}
+        self.key_services: dict[str, dict[str, Optional[Expr]]] = {}
 
     def _azs(self) -> Expr:
         block, new = self.m.data("network", "aws_availability_zones", "available")
@@ -85,48 +103,38 @@ class AwsGenerator(BaseGenerator):
     # ---------------------------------------------------------------- network
 
     def build_network_vpc(self, c: Component) -> None:
-        net = cidrlib.parse(c.props.get("cidr")) or self.vpc_alloc.next()
         vpc = self.m.resource("network", "aws_vpc", c.name, c)
-        vpc.set("cidr_block", str(net))
+        vpc.set("cidr_block", str(self.nets[c.id]))
         vpc.set("enable_dns_support", True)
         vpc.set("enable_dns_hostnames", True)
         vpc.set("tags", {"Name": self.res_name(c)})
-        self.h[c.id].update(
-            vpc=f"aws_vpc.{c.name}",
-            net=net,
-            alloc=cidrlib.Allocator(net, max(net.prefixlen + 4, 24) if net.prefixlen <= 20 else net.prefixlen + 2),
-            az_counter={True: 0, False: 0},
-            subnets=[],
-        )
-        for sub in self.arch.children(c, ["network.subnet"]):
-            explicit = cidrlib.parse(sub.props.get("cidr"))
-            if explicit:
-                self.h[c.id]["alloc"].reserve(explicit)
-        for sub in self.arch.descendants(c, ["network.subnet"]):
-            explicit = cidrlib.parse(sub.props.get("cidr"))
-            if explicit:
-                self.h[c.id]["alloc"].reserve(explicit)
+        self.h[c.id].update(vpc=f"aws_vpc.{c.name}", az_counter={True: 0, False: 0}, subnets=[])
 
-    def _vpc_of(self, c: Component) -> Optional[Component]:
-        vpc = self.arch.ancestor(c, ["network.vpc"])
-        if vpc is not None:
-            return vpc
-        vpcs = self.of("network.vpc")
-        if self.implicit_vpc is not None:
-            vpcs = vpcs + [self.implicit_vpc]
-        if len(vpcs) == 1:
-            return vpcs[0]
-        if len(vpcs) > 1:
-            self.warn("ambiguous-vpc", f'"{self.label(c)}" is not inside a VPC and the diagram has several, so it was placed in "{self.label(vpcs[0])}"', c)
-            return vpcs[0]
-        return self._implicit_vpc(c)
+    def _vpc_of(self, c: Component) -> Component:
+        """The VPC a component is placed in. One is added when none is drawn."""
+        if "home" not in self.h[c.id]:
+            vpc = self.within(c, "network.vpc")
+            if vpc is None:
+                vpcs = self.of("network.vpc") + ([self.implicit_vpc] if self.implicit_vpc else [])
+                ends = [self.arch.get(r.target if r.source == c.id else r.source) for r in self.relations if c.id in (r.source, r.target)]
+                near = {v.id: v for v in (self.within(e, "network.vpc") for e in ends if e is not None) if v is not None}
+                if len(vpcs) > 1 and len(near) != 1:
+                    self.warn("ambiguous-vpc", f'"{self.label(c)}" is not inside a VPC and the diagram has several, so it was placed in "{self.label(vpcs[0])}"', c)
+                vpc = next(iter(near.values())) if len(near) == 1 else vpcs[0] if vpcs else self._implicit_vpc(c)
+            self.h[c.id]["home"] = vpc
+        return self.h[c.id]["home"]
+
+    def _same_vpc(self, a: Component, b: Component) -> bool:
+        return self._vpc_of(a) is self._vpc_of(b)
 
     def _implicit_vpc(self, reason: Component, with_subnets: bool = True) -> Component:
         if self.implicit_vpc is None:
             vpc = Component(id="__aws_vpc__", kind="network.vpc", label="main", cloud="aws", name="main")
-            while self.m.has("aws_vpc", vpc.name) or any(c.name == vpc.name for c in self.comps):
+            while any(c.name == vpc.name for c in self.comps):
                 vpc.name += "_vpc"
             self.implicit_vpc = vpc
+            self.nets[vpc.id] = self.nets[""]
+            self.h[vpc.id]["alloc"] = self.h["implicit"]["alloc"]
             self.build_network_vpc(vpc)
             if not with_subnets:
                 self.info("implicit-network", f'"{self.label(reason)}" is not inside a VPC and none is drawn, so a VPC was added', reason)
@@ -137,23 +145,22 @@ class AwsGenerator(BaseGenerator):
                     self._add_subnet(vpc, public, f"{'public' if public else 'private'}_{chr(97 + i)}", None)
         return self.implicit_vpc
 
-    def _add_subnet(self, vpc: Component, public: bool, name: str, c: Optional[Component], az: Optional[Any] = None, net=None) -> dict[str, Any]:
+    def _add_subnet(self, vpc: Component, public: bool, name: str, c: Optional[Component], az: Optional[int] = None) -> dict[str, Any]:
+        """Add a subnet. `az` is an index into the region's availability zones."""
         hv = self.h[vpc.id]
-        net = net or hv["alloc"].next()
+        net = (self.nets.get(c.id) if c else None) or self.next_range(vpc)
         if az is None:
-            az = hv["az_counter"][public]
+            az = hv["az_counter"][public] % 3
             hv["az_counter"][public] += 1
         sn = self.m.resource("network", "aws_subnet", name, c)
         sn.set("vpc_id", Expr(hv["vpc"] + ".id"))
         sn.set("cidr_block", str(net))
-        if isinstance(az, int):
-            sn.set("availability_zone", Expr(f"{self._azs().text}[{az}]"))
-        else:
-            sn.set("availability_zone", az)
+        zones = self._azs().text
+        # Some regions offer only two or three zones, so later ones wrap around instead of failing.
+        sn.set("availability_zone", Expr(f"{zones}[{az}]" if az < 2 else f"element({zones}, {az})"))
         if public:
             sn.set("map_public_ip_on_launch", False)
-        label = (c.label if c else None) or name.replace("_", " ")
-        sn.set("tags", {"Name": template(Expr("var.name_prefix"), "-" + kebab(label)), "Tier": "public" if public else "private"})
+        sn.set("tags", {"Name": self.named(self.slug(c) if c else kebab(name)), "Tier": "public" if public else "private"})
         info = {"subnet": f"aws_subnet.{sn.labels[1]}", "public": public, "az": az, "vpc": vpc.id, "component": c}
         hv["subnets"].append(info)
         if public:
@@ -162,39 +169,31 @@ class AwsGenerator(BaseGenerator):
         return info
 
     def build_network_subnet(self, c: Component) -> None:
-        vpc = self.arch.ancestor(c, ["network.vpc"])
-        if vpc is None:
-            vpc = self._vpc_of(c) if (self.of("network.vpc") or self.implicit_vpc) else self._implicit_vpc(c, with_subnets=False)
-        public = c.flag("public", False) or c.props.get("role") == "public"
-        az: Any = None
-        if c.props.get("zone"):
-            az = c.props["zone"]
-        elif c.props.get("zone_of"):
-            zone_comp = self.arch.get(c.props["zone_of"])
-            az = self._zone_index(zone_comp, vpc)
-        self.h[c.id] = self._add_subnet(vpc, public, c.name, c, az=az, net=cidrlib.parse(c.props.get("cidr")))
+        if not (self.within(c, "network.vpc") or self.of("network.vpc") or self.implicit_vpc):
+            self._implicit_vpc(c, with_subnets=False)
+        vpc = self._vpc_of(c)
+        public = c.flag("public") or c.props.get("role") == "public"
+        self.h[c.id].update(self._add_subnet(vpc, public, c.name, c, az=self._zone_of(c, vpc)))
 
-    def _zone_index(self, zone: Optional[Component], vpc: Component) -> int:
-        if zone is None:
-            return 0
-        text = (zone.label or "").strip().lower()
-        letter = text[-1:] if text else ""
-        if letter in "abcdef" and letter and (len(text) == 1 or not text[-2].isalpha()):
-            return "abcdef".index(letter)
-        if letter.isdigit() and 1 <= int(letter) <= 6:
-            return int(letter) - 1
-        zones = [z for z in self.of("scope.zone") if vpc.id in z.containers or not z.containers]
-        zones.sort(key=lambda z: z.order)
-        return zones.index(zone) if zone in zones else 0
+    def _zone_of(self, c: Component, vpc: Component) -> Optional[int]:
+        """The availability zone a subnet is drawn in or named after, as an index."""
+        if letter := c.props.get("zone"):
+            return ord(letter) - 97
+        zone = self.arch.get(c.props.get("zone_of"))
+        if zone is not None:
+            zones = [z for z in self.of("scope.zone") if vpc.id in z.containers or not z.containers]
+            return sorted(z.name for z in zones).index(zone.name) % 3 if zone in zones else 0
+        # "App subnet b" and "Private 2" name their zone in the label.
+        m = re.search(r"[\s_-](?:az)?([a-c]|[1-3])$", c.label.lower())
+        return ("abc".find(m.group(1)) if m.group(1).isalpha() else int(m.group(1)) - 1) if m else None
 
     def _igw(self, vpc: Component) -> str:
         hv = self.h[vpc.id]
         if "igw" not in hv:
-            drawn = next((g for g in self.of("network.internet_gateway") if self._vpc_of_quiet(g) is vpc), None)
-            name = drawn.name if drawn else vpc.name
-            igw = self.m.resource("network", "aws_internet_gateway", name, drawn)
+            drawn = next((g for g in self.of("network.internet_gateway") if (self.within(g, "network.vpc") or vpc) is vpc), None)
+            igw = self.m.resource("network", "aws_internet_gateway", drawn.name if drawn else vpc.name, drawn)
             igw.set("vpc_id", Expr(hv["vpc"] + ".id"))
-            igw.set("tags", {"Name": template(Expr("var.name_prefix"), "-" + kebab(vpc.label or vpc.name) + "-igw")})
+            igw.set("tags", {"Name": self.res_name(vpc, end="-igw")})
             hv["igw"] = f"aws_internet_gateway.{igw.labels[1]}"
             if drawn:
                 self.h[drawn.id]["done"] = True
@@ -203,16 +202,9 @@ class AwsGenerator(BaseGenerator):
             r = rt.block("route")
             r.set("cidr_block", "0.0.0.0/0")
             r.set("gateway_id", Expr(hv["igw"] + ".id"))
-            rt.set("tags", {"Name": template(Expr("var.name_prefix"), "-" + kebab(vpc.label or vpc.name) + "-public")})
+            rt.set("tags", {"Name": self.res_name(vpc, end="-public")})
             hv["public_rt"] = f"aws_route_table.{rt.labels[1]}"
         return hv["igw"]
-
-    def _vpc_of_quiet(self, c: Component) -> Optional[Component]:
-        vpc = self.arch.ancestor(c, ["network.vpc"])
-        if vpc is not None:
-            return vpc
-        vpcs = self.of("network.vpc") or ([self.implicit_vpc] if self.implicit_vpc else [])
-        return vpcs[0] if len(vpcs) == 1 else None
 
     def _public_route(self, vpc: Component, info: dict[str, Any]) -> None:
         hv = self.h[vpc.id]
@@ -231,8 +223,8 @@ class AwsGenerator(BaseGenerator):
     def build_network_nat_gateway(self, c: Component) -> None:
         vpc = self._vpc_of(c)
         hv = self.h[vpc.id]
-        subnet = self.arch.ancestor(c, ["network.subnet"])
-        sub_info = self.h[subnet.id] if subnet is not None and self.h[subnet.id].get("public") else None
+        subnet = self.within(c, "network.subnet")
+        sub_info = self.h[subnet.id] if subnet is not None and self.h[subnet.id]["public"] else None
         if sub_info is None:
             publics = [s for s in hv["subnets"] if s["public"]]
             if not publics:
@@ -251,48 +243,56 @@ class AwsGenerator(BaseGenerator):
         hv.setdefault("nats", []).append({"nat": f"aws_nat_gateway.{nat.labels[1]}", "az": sub_info["az"]})
 
     def _private_routes(self) -> None:
-        vpcs = self.of("network.vpc") + ([self.implicit_vpc] if self.implicit_vpc else [])
-        for vpc in vpcs:
+        for vpc in self.of("network.vpc") + ([self.implicit_vpc] if self.implicit_vpc else []):
             hv = self.h[vpc.id]
-            nats = hv.get("nats", [])
             privates = [s for s in hv["subnets"] if not s["public"]]
-            if not privates:
+            if not privates or not hv.get("nats"):
                 continue
-            if not nats:
-                needs = [c for c in self.comps if c.kind in ("compute.container_service", "compute.kubernetes", "compute.autoscaling") and self._vpc_of_quiet(c) is vpc]
-                for c in needs:
-                    self.warn(
-                        "no-egress",
-                        f'"{self.label(c)}" runs in private subnets with no NAT gateway, so it cannot pull images or reach AWS APIs. Draw a NAT gateway or add VPC endpoints',
-                        c,
-                    )
-                continue
-            tables: dict[str, str] = {}
-            for nat in nats:
-                rt = self.m.resource("network", "aws_route_table", f"{nat['nat'].split('.', 1)[1]}_private")
+            tables: dict[int, str] = {}
+            for nat in hv["nats"]:
+                nat_name = nat["nat"].split(".", 1)[1]
+                rt = self.m.resource("network", "aws_route_table", f"{nat_name}_private")
                 rt.set("vpc_id", Expr(hv["vpc"] + ".id"))
                 r = rt.block("route")
                 r.set("cidr_block", "0.0.0.0/0")
                 r.set("nat_gateway_id", Expr(nat["nat"] + ".id"))
-                rt.set("tags", {"Name": template(Expr("var.name_prefix"), "-" + kebab(nat["nat"].split(".", 1)[1]) + "-private")})
-                tables[str(nat["az"])] = f"aws_route_table.{rt.labels[1]}"
+                rt.set("tags", {"Name": self.named(kebab(nat_name), end="-private")})
+                tables.setdefault(nat["az"], f"aws_route_table.{rt.labels[1]}")
             default = next(iter(tables.values()))
             for s in privates:
-                table = tables.get(str(s["az"]), default)
                 assoc = self.m.resource("network", "aws_route_table_association", s["subnet"].split(".", 1)[1])
                 assoc.set("subnet_id", Expr(s["subnet"] + ".id"))
-                assoc.set("route_table_id", Expr(table + ".id"))
+                assoc.set("route_table_id", Expr(tables.get(s["az"], default) + ".id"))
+
+    def _check_ways_out(self) -> None:
+        """Report workloads that need the internet or AWS APIs and cannot reach them."""
+        for c in self.of("compute.container_service", "compute.kubernetes", "compute.autoscaling", "compute.vm", "compute.function"):
+            h = self.h[c.id]
+            if c.id in self.skipped or "placed" not in h or c.props.get("absorbed_by"):
+                continue
+            if c.kind == "compute.function" and c.id not in self.policies:
+                continue
+            if any(h.get("public_ip") if s["public"] else self.h[s["vpc"]].get("nats") for s in h["placed"]):
+                continue
+            needs = "pull images or reach AWS APIs" if c.kind in ("compute.container_service", "compute.kubernetes") else "reach AWS APIs or the internet"
+            if all(s["public"] for s in h["placed"]):
+                why = "is in a public subnet but gets no public IP address"
+                fix = "Move it to a private subnet and draw a NAT gateway"
+            else:
+                why = "runs in private subnets with no NAT gateway"
+                fix = "Draw a NAT gateway or add VPC endpoints"
+            self.warn("no-egress", f'"{self.label(c)}" {why}, so it cannot {needs}. {fix}', c)
 
     def build_network_security_group(self, c: Component) -> None:
         vpc = self._vpc_of(c)
         self.h[c.id]["sg"] = self._sg(c.name, c, vpc, c)
 
-    def _sg(self, name: str, c: Component, vpc: Component, owner: Optional[Component]) -> str:
+    def _sg(self, name: str, c: Component, vpc: Component, owner: Optional[Component], end: str = "") -> str:
         sg = self.m.resource("network", "aws_security_group", name, owner)
-        sg.set("name", template(Expr("var.name_prefix"), "-" + kebab(c.label or c.name)))
-        sg.set("description", f"Traffic rules for {self.label(c)}"[:255])
+        sg.set("name", self.res_name(c, end=end))
+        sg.set("description", _plain(f"Traffic rules for {self.label(c)}"))
         sg.set("vpc_id", Expr(self.h[vpc.id]["vpc"] + ".id"))
-        sg.set("tags", {"Name": self.res_name(c)})
+        sg.set("tags", {"Name": self.res_name(c, end=end)})
         addr = f"aws_security_group.{sg.labels[1]}"
         eg = self.m.resource("network", "aws_vpc_security_group_egress_rule", f"{sg.labels[1]}_all")
         eg.set("security_group_id", Expr(addr + ".id"))
@@ -302,96 +302,108 @@ class AwsGenerator(BaseGenerator):
         return addr
 
     def sg_of(self, c: Component) -> str:
-        drawn = self.arch.ancestor(c, ["network.security_group"])
-        if drawn is not None and drawn.cloud == "aws":
-            return self.h[drawn.id]["sg"]
-        if "own_sg" not in self.h[c.id]:
-            self.h[c.id]["own_sg"] = self._sg(c.name, c, self._vpc_of(c), c)
-        return self.h[c.id]["own_sg"]
+        if "sg" not in self.h[c.id]:
+            vpc = self._vpc_of(c)
+            drawn = self.within(c, "network.security_group")
+            # A group can only be used inside its own VPC.
+            shared = drawn is not None and self._vpc_of(drawn) is vpc
+            self.h[c.id]["sg"] = self.h[drawn.id]["sg"] if shared else self._sg(c.name, c, vpc, c)
+        return self.h[c.id]["sg"]
 
-    def allow(self, target: Component, port: int, source_sg: Optional[str] = None, cidr: Optional[str] = None, why: str = "") -> str:
-        dst = self.h[target.id].get("ingress_sg") or self.sg_of(target)
-        src_name = source_sg.split(".", 1)[1] if source_sg else ("internet" if cidr == "0.0.0.0/0" else "vpc")
-        name = f"{dst.split('.', 1)[1]}_from_{src_name}_{port}"
+    def allow(self, target: Component, port: int, source: Union[str, Component], why: str) -> None:
+        """Open a port to a component, "internet", "cloudfront", the target's "vpc" or a security group address."""
+        dst = self.sg_of(target)
+        if isinstance(source, Component):
+            source = self.sg_of(source)
+        name = f"{dst.split('.')[1]}_from_{source.split('.')[1] if '.' in source else source}_{port}"
         if self.m.has("aws_vpc_security_group_ingress_rule", name):
-            return f"aws_vpc_security_group_ingress_rule.{name}"
+            return
         rule = self.m.resource("network", "aws_vpc_security_group_ingress_rule", name)
         rule.set("security_group_id", Expr(dst + ".id"))
-        rule.set("description", why[:255] or f"Port {port}")
+        rule.set("description", _plain(why))
         rule.set("ip_protocol", "tcp")
         rule.set("from_port", port)
         rule.set("to_port", port)
-        if source_sg:
-            rule.set("referenced_security_group_id", Expr(source_sg + ".id"))
+        if source == "internet":
+            rule.set("cidr_ipv4", "0.0.0.0/0")
+        elif source == "vpc":
+            rule.set("cidr_ipv4", Expr(self.h[self._vpc_of(target).id]["vpc"] + ".cidr_block"))
+        elif source == "cloudfront":
+            pl, new = self.m.data("network", "aws_ec2_managed_prefix_list", "cloudfront")
+            if new:
+                pl.set("name", "com.amazonaws.global.cloudfront.origin-facing")
+            rule.set("prefix_list_id", Expr("data.aws_ec2_managed_prefix_list.cloudfront.id"))
         else:
-            rule.set("cidr_ipv4", cidr or "0.0.0.0/0")
-        return f"aws_vpc_security_group_ingress_rule.{name}"
+            rule.set("referenced_security_group_id", Expr(source if source.endswith("_security_group_id") else source + ".id"))
 
     def subnet_of(self, c: Component, public: Optional[bool] = None) -> dict[str, Any]:
-        sub = self.arch.ancestor(c, ["network.subnet"])
-        if sub is not None and sub.cloud == "aws" and "subnet" in self.h[sub.id]:
+        """The one subnet for a component. `public` is only a wish when a subnet is drawn."""
+        sub = self.within(c, "network.subnet")
+        if sub is not None:
             return self.h[sub.id]
         vpc = self._vpc_of(c)
         subnets = self.h[vpc.id]["subnets"]
-        want_public = bool(public)
-        for s in subnets:
-            if s["public"] == want_public:
-                return s
-        if subnets and public is None:
-            return subnets[0]
-        info = self._add_subnet(vpc, want_public, f"{vpc.name}_{'public' if want_public else 'private'}_{chr(97 + len(subnets))}", None)
-        self.info("implicit-subnet", f'"{self.label(c)}" needs a {"public" if want_public else "private"} subnet, so one was added', c)
-        return info
+        found = next((s for s in subnets if s["public"] == bool(public)), None) or (subnets[0] if subnets and public is None else None)
+        if found is None:
+            kind = "public" if public else "private"
+            found = self._add_subnet(vpc, bool(public), f"{vpc.name}_{kind}_{chr(97 + len(subnets) % 26)}", None)
+            self.info("implicit-subnet", f'"{self.label(c)}" needs a {kind} subnet, so one was added', c)
+        return found
 
-    def subnet_set(self, c: Component, public: bool, members: Optional[list[Component]] = None) -> list[Expr]:
-        """Subnets for a resource that must span two availability zones."""
+    def subnet_set(self, c: Component, public: bool, members: Optional[list[Component]] = None, uniform: bool = False) -> list[dict[str, Any]]:
+        """Subnets for a resource that must span two availability zones.
+
+        With `uniform`, all of them are public or all private, one in each zone,
+        which is what load balancers and Kubernetes nodes need.
+        """
         vpc = self._vpc_of(c)
+        kind = "public" if public else "private"
         chosen: list[dict[str, Any]] = []
         for member in members or [c]:
-            sub = self.arch.ancestor(member, ["network.subnet"])
-            if sub is not None and "subnet" in self.h[sub.id] and self.h[sub.id] not in chosen:
+            sub = self.within(member, "network.subnet")
+            if sub is not None and self.h[sub.id]["vpc"] == vpc.id and not any(s["subnet"] == self.h[sub.id]["subnet"] for s in chosen):
                 chosen.append(self.h[sub.id])
+        if uniform and any(s["public"] != public for s in chosen):
+            self.warn("moved-subnet", f'"{self.label(c)}" is drawn in a {"private" if public else "public"} subnet, but it needs {kind} ones, so it was placed in {kind} subnets', c)
+            chosen = [s for s in chosen if s["public"] == public]
         same_kind = [s for s in self.h[vpc.id]["subnets"] if s["public"] == public]
         if chosen:
             # Prefer siblings of the drawn subnet: "Data subnet A" pairs with "Data subnet B".
             stems = {_stem(s) for s in chosen}
             same_kind = [s for _, s in sorted(enumerate(same_kind), key=lambda p: (_stem(p[1]) not in stems, p[0]))]
-        else:
+        elif not uniform:
             chosen = list(same_kind)
-        azs = {str(s["az"]) for s in chosen}
+        if uniform:
+            chosen = list({s["az"]: s for s in reversed(chosen)}.values())[::-1]
+        azs = {s["az"] for s in chosen}
         for s in same_kind:
             if len(azs) >= 2:
                 break
-            if str(s["az"]) not in azs:
+            if s["az"] not in azs:
                 chosen.append(s)
-                azs.add(str(s["az"]))
-        if len(azs) < 2:
-            used = {s["az"] for s in chosen if isinstance(s["az"], int)}
-            next_az = next(i for i in range(6) if i not in used)
-            info = self._add_subnet(vpc, public, f"{c.name}_{'public' if public else 'private'}_secondary", None, az=next_az)
-            chosen.append(info)
-            self.warn(
-                "added-subnet",
-                f'"{self.label(c)}" must span two availability zones but the diagram shows one, so a second {"public" if public else "private"} subnet was added',
-                c,
-            )
-        return [Expr(s["subnet"] + ".id") for s in chosen]
+                azs.add(s["az"])
+        while len(azs) < 2:
+            az = next(i for i in range(3) if i not in azs)
+            chosen.append(self._add_subnet(vpc, public, f"{c.name}_{kind}_{'secondary' if azs else 'primary'}", None, az=az))
+            azs.add(az)
+            self.warn("added-subnet", f'"{self.label(c)}" must span two availability zones, so {"a second" if len(azs) > 1 else "a"} {kind} subnet was added', c)
+        return chosen
 
     # --------------------------------------------------------------- security
 
     def build_security_kms(self, c: Component) -> None:
         key = self.m.resource("security", "aws_kms_key", c.name, c)
-        key.set("description", f"{self.label(c)} ({self.settings.name_prefix})")
+        key.set("description", self.label(c))
         key.set("enable_key_rotation", True)
         key.set("deletion_window_in_days", 30)
         alias = self.m.resource("security", "aws_kms_alias", c.name, c)
-        alias.set("name", template("alias/", Expr("var.name_prefix"), "-" + kebab(c.label or c.name)))
+        alias.set("name", template("alias/", Expr("var.name_prefix"), "-" + self.slug(c)))
         alias.set("target_key_id", Expr(f"aws_kms_key.{key.labels[1]}.key_id"))
         self.h[c.id].update(arn=Expr(f"aws_kms_key.{key.labels[1]}.arn"), block=key)
 
     def build_security_secret(self, c: Component) -> None:
         s = self.m.resource("security", "aws_secretsmanager_secret", c.name, c)
-        s.set("name", template(Expr("var.name_prefix"), "/" + kebab(c.label or c.name)))
+        s.set("name", template(Expr("var.name_prefix"), "/" + self.slug(c)))
         s.set("description", f"{self.label(c)}. Set the value outside Terraform.")
         s.set("recovery_window_in_days", 7)
         self.h[c.id].update(arn=Expr(f"aws_secretsmanager_secret.{s.labels[1]}.arn"), block=s, kms_attr="kms_key_id")
@@ -401,7 +413,7 @@ class AwsGenerator(BaseGenerator):
 
     def build_storage_object(self, c: Component) -> None:
         b = self.m.resource("data", "aws_s3_bucket", c.name, c)
-        b.set("bucket_prefix", template(Expr("var.name_prefix"), "-" + kebab(c.label or c.name, max_len=30) + "-"))
+        b.set("bucket_prefix", self.res_name(c, 37, end="-"))
         b.set("force_destroy", False)
         addr = f"aws_s3_bucket.{b.labels[1]}"
         pab = self.m.resource("data", "aws_s3_bucket_public_access_block", c.name, c)
@@ -443,25 +455,25 @@ class AwsGenerator(BaseGenerator):
     def build_messaging_topic(self, c: Component) -> None:
         fifo = c.flag("fifo")
         t = self.m.resource("messaging", "aws_sns_topic", c.name, c)
-        t.set("name", template(Expr("var.name_prefix"), "-" + kebab(c.label or c.name) + (".fifo" if fifo else "")))
+        t.set("name", self.res_name(c, end=".fifo" if fifo else ""))
         if fifo:
             t.set("fifo_topic", True)
         t.set("kms_master_key_id", "alias/aws/sns")
         addr = f"aws_sns_topic.{t.labels[1]}"
-        self.h[c.id].update(arn=Expr(addr + ".arn"), topic=addr, block=t, kms_attr="kms_master_key_id")
+        self.h[c.id].update(arn=Expr(addr + ".arn"), topic=addr, block=t, kms_attr="kms_master_key_id", fifo=fifo)
         self.m.output(f"{c.name}_topic_arn", Expr(addr + ".arn"), f"ARN of the {self.label(c)} topic.")
 
     def build_messaging_queue(self, c: Component) -> None:
         fifo = c.flag("fifo")
         q = self.m.resource("messaging", "aws_sqs_queue", c.name, c)
-        q.set("name", template(Expr("var.name_prefix"), "-" + kebab(c.label or c.name) + (".fifo" if fifo else "")))
+        q.set("name", self.res_name(c, 80, end=".fifo" if fifo else ""))
         if fifo:
             q.set("fifo_queue", True)
         q.set("message_retention_seconds", 345600)
         q.set("visibility_timeout_seconds", 30)
         q.set("sqs_managed_sse_enabled", True)
         addr = f"aws_sqs_queue.{q.labels[1]}"
-        self.h[c.id].update(arn=Expr(addr + ".arn"), queue=addr, block=q, kms_attr="kms_master_key_id")
+        self.h[c.id].update(arn=Expr(addr + ".arn"), queue=addr, block=q, kms_attr="kms_master_key_id", fifo=fifo)
         self.m.output(f"{c.name}_queue_url", Expr(addr + ".url"), f"URL of the {self.label(c)} queue.")
 
     def build_devops_container_registry(self, c: Component) -> None:
@@ -475,112 +487,128 @@ class AwsGenerator(BaseGenerator):
         self.h[c.id].update(repo=addr, arn=Expr(addr + ".arn"), url=Expr(addr + ".repository_url"))
         self.m.output(f"{c.name}_repository_url", Expr(addr + ".repository_url"), f"URL of the {self.label(c)} repository.")
 
-    def _engine(self, c: Component) -> str:
-        engine = (c.props.get("engine") or "postgres").lower()
-        if engine in ("postgresql", "pg"):
-            engine = "postgres"
-        if engine in ("mssql", "sql server"):
-            engine = "sqlserver"
-        return engine
-
     def build_database_sql(self, c: Component) -> None:
-        engine = self._engine(c)
-        if engine not in DB_PORTS and not (c.variant == "aurora" or engine.startswith("aurora")):
-            return self.skip(c, "unsupported-engine", f'"{self.label(c)}" uses engine "{engine}", which RDS does not offer here. Set shape data engine to postgres, mysql, mariadb or sqlserver')
-        vpc = self._vpc_of(c)
+        engine = self.engine_of(c)
+        aurora = c.variant == "aurora" or engine.startswith("aurora")
+        if aurora:
+            engine = {"postgres": "aurora-postgresql", "mysql": "aurora-mysql"}.get(engine, engine)
+        if engine not in DB_PORTS or aurora != engine.startswith("aurora"):
+            offered = "postgres or mysql" if aurora else "postgres, mysql, mariadb or sqlserver"
+            return self.skip(c, "unsupported-engine", f'"{self.label(c)}" uses engine "{engine}", which {"Aurora" if aurora else "RDS"} does not offer here. Set shape data engine to {offered}')
         subnets = self.subnet_set(c, public=False)
         sg = self.sg_of(c)
         group = self.m.resource("data", "aws_db_subnet_group", c.name, c)
         group.set("name", self.res_name(c))
-        group.set("subnet_ids", subnets)
+        group.set("subnet_ids", _ids(subnets))
         multi_az = c.flag("multi_az")
-        if c.variant == "aurora" or engine.startswith("aurora"):
-            engine = "aurora-mysql" if engine in ("mysql", "aurora-mysql") else "aurora-postgresql"
+        port = self.port_of(c, DB_PORTS[engine])
+        custom_port = port if port != DB_PORTS[engine] else None
+        if aurora:
             cl = self.m.resource("data", "aws_rds_cluster", c.name, c)
-            cl.set("cluster_identifier", self.res_name(c))
+            cl.set("cluster_identifier", self.res_name(c, 61))
             cl.set("engine", engine)
             cl.set("engine_version", c.props.get("engine_version"))
-            cl.set("database_name", snake(c.label or c.name, fallback="app")[:60])
+            cl.set("database_name", database_name(c))
             cl.set("master_username", "dbadmin")
             cl.set("manage_master_user_password", True)
+            cl.set("port", custom_port)
             cl.set("db_subnet_group_name", Expr(f"aws_db_subnet_group.{group.labels[1]}.name"))
             cl.set("vpc_security_group_ids", [Expr(sg + ".id")])
             cl.set("storage_encrypted", True)
             cl.set("backup_retention_period", 7)
             cl.set("deletion_protection", Expr("var.deletion_protection"))
             cl.set("skip_final_snapshot", False)
-            cl.set("final_snapshot_identifier", template(Expr("var.name_prefix"), "-" + kebab(c.label or c.name) + "-final"))
+            cl.set("final_snapshot_identifier", self.res_name(c, end="-final"))
             caddr = f"aws_rds_cluster.{cl.labels[1]}"
             inst = self.m.resource("data", "aws_rds_cluster_instance", c.name, c)
             inst.set("count", 2 if multi_az else 1)
-            inst.set("identifier", Expr(f'"${{var.name_prefix}}-{kebab(c.label or c.name)}-${{count.index}}"'))
+            inst.set("identifier", Expr(f'"${{{caddr}.cluster_identifier}}-${{count.index}}"'))
             inst.set("cluster_identifier", Expr(caddr + ".id"))
-            inst.set("instance_class", c.props.get("size") or "db.t4g.medium")
+            inst.set("instance_class", self._size(c, "db.t4g.medium", "db."))
             inst.set("engine", Expr(caddr + ".engine"))
             inst.set("engine_version", Expr(caddr + ".engine_version"))
-            self.h[c.id].update(endpoint=Expr(caddr + ".endpoint"), port=DB_PORTS[engine], block=cl, kms_attr="kms_key_id",
+            self.h[c.id].update(endpoint=Expr(caddr + ".endpoint"), port=port, block=cl, kms_attr="kms_key_id",
                                 secret=Expr(caddr + ".master_user_secret[0].secret_arn"))
             self.m.output(f"{c.name}_endpoint", Expr(caddr + ".endpoint"), f"Writer endpoint of {self.label(c)}.")
             return
-        if engine not in DB_PORTS:
-            return self.skip(c, "unsupported-engine", f'"{self.label(c)}" uses engine "{engine}", which RDS does not offer here. Set shape data engine to postgres, mysql, mariadb or sqlserver')
         db = self.m.resource("data", "aws_db_instance", c.name, c)
-        db.set("identifier", self.res_name(c))
-        rds_engine = "sqlserver-ex" if engine == "sqlserver" else engine
-        db.set("engine", rds_engine)
+        db.set("identifier", self.res_name(c, 63))
+        db.set("engine", "sqlserver-ex" if engine == "sqlserver" else engine)
         db.set("engine_version", c.props.get("engine_version"))
-        default_class = "db.t3.small" if engine == "sqlserver" else "db.t4g.micro"
-        db.set("instance_class", c.props.get("size") or default_class)
-        db.set("allocated_storage", c.int_prop("storage_gb", 20))
+        db.set("instance_class", self._size(c, "db.t3.small" if engine == "sqlserver" else "db.t4g.micro", "db."))
+        db.set("allocated_storage", max(c.int_prop("storage_gb", 20), 20))
         db.set("storage_type", "gp3")
         db.set("storage_encrypted", True)
         if engine != "sqlserver":
-            db.set("db_name", snake(c.label or c.name, fallback="app")[:60])
+            db.set("db_name", database_name(c))
         else:
             db.set("license_model", "license-included")
+            if multi_az:
+                self.warn("ignored-option", f'"{self.label(c)}": SQL Server Express runs in one availability zone, so multi_az was not applied', c)
         db.set("username", "dbadmin")
         db.set("manage_master_user_password", True)
+        db.set("port", custom_port)
         db.set("db_subnet_group_name", Expr(f"aws_db_subnet_group.{group.labels[1]}.name"))
         db.set("vpc_security_group_ids", [Expr(sg + ".id")])
         db.set("publicly_accessible", False)
-        db.set("multi_az", multi_az if engine != "sqlserver" else False)
+        db.set("multi_az", multi_az and engine != "sqlserver")
         db.set("backup_retention_period", 7)
         db.set("deletion_protection", Expr("var.deletion_protection"))
         db.set("skip_final_snapshot", False)
-        db.set("final_snapshot_identifier", template(Expr("var.name_prefix"), "-" + kebab(c.label or c.name) + "-final"))
+        db.set("final_snapshot_identifier", self.res_name(c, end="-final"))
         addr = f"aws_db_instance.{db.labels[1]}"
-        self.h[c.id].update(endpoint=Expr(addr + ".address"), port=DB_PORTS[engine], block=db, kms_attr="kms_key_id",
+        self.h[c.id].update(endpoint=Expr(addr + ".address"), port=port, block=db, kms_attr="kms_key_id",
                             secret=Expr(addr + ".master_user_secret[0].secret_arn"))
         self.m.output(f"{c.name}_endpoint", Expr(addr + ".address"), f"Hostname of {self.label(c)}.")
-        _ = vpc
 
     def build_database_cache(self, c: Component) -> None:
+        engine = c.props.get("engine") or "redis"
+        if engine not in ("redis", "valkey"):
+            return self.skip(c, "unsupported-engine", f'"{self.label(c)}" uses {engine}, which is not generated for ElastiCache. Set shape data engine to redis or valkey')
         subnets = self.subnet_set(c, public=False)
         sg = self.sg_of(c)
         group = self.m.resource("data", "aws_elasticache_subnet_group", c.name, c)
         group.set("name", self.res_name(c))
-        group.set("subnet_ids", subnets)
+        group.set("subnet_ids", _ids(subnets))
         multi = c.flag("multi_az")
+        port = self.port_of(c, 6379)
         rg = self.m.resource("data", "aws_elasticache_replication_group", c.name, c)
-        rg.set("replication_group_id", self.res_name(c, max_len=30))
-        rg.set("description", f"{self.label(c)}")
-        rg.set("engine", "redis")
-        rg.set("node_type", c.props.get("size") or "cache.t4g.micro")
+        rg.set("replication_group_id", self.res_name(c, 40))
+        rg.set("description", self.label(c))
+        rg.set("engine", engine)
+        rg.set("node_type", self._size(c, "cache.t4g.micro", "cache."))
         rg.set("num_cache_clusters", 2 if multi else 1)
         rg.set("automatic_failover_enabled", multi)
         rg.set("multi_az_enabled", multi)
-        rg.set("port", 6379)
+        rg.set("port", port)
         rg.set("subnet_group_name", Expr(f"aws_elasticache_subnet_group.{group.labels[1]}.name"))
         rg.set("security_group_ids", [Expr(sg + ".id")])
         rg.set("at_rest_encryption_enabled", True)
         rg.set("transit_encryption_enabled", True)
         addr = f"aws_elasticache_replication_group.{rg.labels[1]}"
-        self.h[c.id].update(endpoint=Expr(addr + ".primary_endpoint_address"), port=6379, block=rg)
+        self.h[c.id].update(endpoint=Expr(addr + ".primary_endpoint_address"), port=port, block=rg)
         self.m.output(f"{c.name}_endpoint", Expr(addr + ".primary_endpoint_address"), f"Primary endpoint of {self.label(c)}.")
 
     # ---------------------------------------------------------------- compute
 
-    def _ami(self, size: str) -> Expr:
+    def _size(self, c: Component, default: str, family: str = "") -> str:
+        """An instance type in the form this service wants: t3.micro, db.t3.micro or cache.t3.micro."""
+        size = c.props.get("size")
+        if not size:
+            return default
+        plain = re.sub(r"^(?:db|cache)\.", "", size.lower())
+        if not re.fullmatch(r"[a-z]+[0-9][a-z0-9-]*\.(?:nano|micro|small|medium|large|\d*xlarge|metal[a-z0-9-]*)", plain):
+            self.error("bad-shape-data", f'"{self.label(c)}": size "{size}" is not an AWS instance type, so {default} is used', c)
+            return default
+        return family + plain
+
+    def _ami(self, c: Component, size: str) -> Any:
+        image = c.props.get("image")
+        if image and image.startswith("ami-"):
+            return image
+        if image:
+            self.error("bad-shape-data", f'"{self.label(c)}": image "{image}" is not an AMI ID, so Amazon Linux 2023 is used', c)
+        self.info("placeholder-image", f'"{self.label(c)}" starts plain Amazon Linux 2023 with nothing listening. Set shape data image=ami-... or install your software', c)
         arch = "arm64" if _arm(size) else "x86_64"
         name = f"al2023_{arch}"
         block, new = self.m.data("compute", "aws_ami", name)
@@ -602,7 +630,7 @@ class AwsGenerator(BaseGenerator):
     def _role_with_attachments(self, c: Component, service: str, suffix: str = "", managed: tuple[str, ...] = ()) -> tuple[str, list[Expr]]:
         name = c.name + (f"_{suffix}" if suffix else "")
         role = self.m.resource("iam", "aws_iam_role", name, c)
-        role.set("name_prefix", template(Expr("substr(var.name_prefix, 0, 12)"), "-" + kebab(c.label or c.name, max_len=16) + "-"))
+        role.set("name_prefix", template(Expr("substr(var.name_prefix, 0, 12)"), "-" + self.slug(c, 16) + "-"))
         role.set(
             "assume_role_policy",
             jsonencode(
@@ -631,52 +659,50 @@ class AwsGenerator(BaseGenerator):
     def _instance_role(self, c: Component) -> tuple[str, str]:
         role = self._role(c, "ec2.amazonaws.com", managed=("AmazonSSMManagedInstanceCore",))
         prof = self.m.resource("iam", "aws_iam_instance_profile", c.name, c)
-        prof.set("name_prefix", template(Expr("substr(var.name_prefix, 0, 12)"), "-" + kebab(c.label or c.name, max_len=16) + "-"))
+        prof.set("name_prefix", template(Expr("substr(var.name_prefix, 0, 12)"), "-" + self.slug(c, 16) + "-"))
         prof.set("role", Expr(role + ".name"))
         self.principal_roles[c.id] = Expr(role + ".name")
         return role, f"aws_iam_instance_profile.{prof.labels[1]}"
 
-    def _public_ingress(self, c: Component) -> bool:
-        return any(r.verb == "ingress" and r.target == c.id for r in self.relations)
-
     def build_compute_vm(self, c: Component) -> None:
         if c.props.get("absorbed_by"):
             return
-        size = c.props.get("size") or "t3.micro"
+        size = self._size(c, "t3.micro")
         public = self._public_ingress(c)
         subnet = self.subnet_of(c, public=True if public else None)
         _, profile = self._instance_role(c)
         sg = self.sg_of(c)
         vm = self.m.resource("compute", "aws_instance", c.name, c)
-        image = c.props.get("image")
-        vm.set("ami", image if image and image.startswith("ami-") else self._ami(size))
+        vm.set("ami", self._ami(c, size))
         vm.set("instance_type", size)
         vm.set("subnet_id", Expr(subnet["subnet"] + ".id"))
         vm.set("vpc_security_group_ids", [Expr(sg + ".id")])
         vm.set("iam_instance_profile", Expr(profile + ".name"))
-        if public and subnet["public"]:
+        public_ip = public and subnet["public"]
+        if public_ip:
             vm.set("associate_public_ip_address", True)
-        elif public:
-            self.warn("not-public", f'"{self.label(c)}" receives traffic from users but sits in a private subnet, so it gets no public IP', c)
         vm.block("metadata_options").set("http_tokens", "required")
         root = vm.block("root_block_device")
         root.set("volume_type", "gp3")
+        if "storage_gb" in c.given:
+            root.set("volume_size", c.int_prop("storage_gb", 20))
         root.set("encrypted", True)
         vm.set("tags", {"Name": self.res_name(c)})
+        # A newer AMI must not replace a running server.
+        vm.block("lifecycle").set("ignore_changes", [Expr("ami")])
         addr = f"aws_instance.{vm.labels[1]}"
-        self.h[c.id].update(instance=addr, port=c.int_prop("port", 80), sg=sg)
+        self.h[c.id].update(instance=addr, port=self.port_of(c, 80), placed=[subnet], public_ip=public_ip)
         self.m.output(f"{c.name}_private_ip", Expr(addr + ".private_ip"), f"Private IP of {self.label(c)}.")
 
     def build_compute_autoscaling(self, c: Component) -> None:
         members = [m for m in self.of("compute.vm") if m.props.get("absorbed_by") == c.id]
-        template_src = members[0] if members else c
-        size = template_src.props.get("size") or c.props.get("size") or "t3.micro"
+        pattern = members[0] if members else c
+        size = self._size(pattern if pattern.props.get("size") else c, "t3.micro")
         _, profile = self._instance_role(c)
         sg = self.sg_of(c)
         lt = self.m.resource("compute", "aws_launch_template", c.name, c)
-        lt.set("name_prefix", template(Expr("var.name_prefix"), "-" + kebab(c.label or c.name, max_len=30) + "-"))
-        image = template_src.props.get("image")
-        lt.set("image_id", image if image and image.startswith("ami-") else self._ami(size))
+        lt.set("name_prefix", self.res_name(c, end="-"))
+        lt.set("image_id", self._ami(pattern if pattern.props.get("image") else c, size))
         lt.set("instance_type", size)
         lt.set("vpc_security_group_ids", [Expr(sg + ".id")])
         lt.block("iam_instance_profile").set("name", Expr(profile + ".name"))
@@ -690,16 +716,15 @@ class AwsGenerator(BaseGenerator):
         ts = lt.block("tag_specifications")
         ts.set("resource_type", "instance")
         ts.set("tags", {"Name": self.res_name(c)})
-        subnets = self.subnet_set(c, public=False, members=members or [c]) if True else []
+        subnets = self.subnet_set(c, public=False, members=members or [c])
         n = max(len(members), 1)
-        min_size = c.int_prop("min", n)
-        max_size = max(c.int_prop("max", max(n * 2, 2)), min_size)
+        low, desired, high = scaling(c, n, max(n * 2, 2))
         asg = self.m.resource("compute", "aws_autoscaling_group", c.name, c)
-        asg.set("name_prefix", template(Expr("var.name_prefix"), "-" + kebab(c.label or c.name, max_len=30) + "-"))
-        asg.set("min_size", min_size)
-        asg.set("max_size", max_size)
-        asg.set("desired_capacity", c.int_prop("count", min_size))
-        asg.set("vpc_zone_identifier", subnets)
+        asg.set("name_prefix", self.res_name(c, end="-"))
+        asg.set("min_size", low)
+        asg.set("max_size", high)
+        asg.set("desired_capacity", desired)
+        asg.set("vpc_zone_identifier", _ids(subnets))
         asg.set("health_check_type", "EC2")
         ltb = asg.block("launch_template")
         ltb.set("id", Expr(f"aws_launch_template.{lt.labels[1]}.id"))
@@ -708,13 +733,12 @@ class AwsGenerator(BaseGenerator):
         tag.set("key", "Name")
         tag.set("value", self.res_name(c))
         tag.set("propagate_at_launch", True)
-        port = template_src.int_prop("port", c.int_prop("port", 80))
-        self.h[c.id].update(asg=asg, port=port, sg=sg)
+        self.h[c.id].update(asg=asg, port=self.port_of(pattern, self.port_of(c, 80)), placed=subnets, own_image=bool(pattern.props.get("image") or c.props.get("image")))
         for m in members:
             self.h[m.id].update(self.h[c.id])
 
     def build_compute_kubernetes(self, c: Component) -> None:
-        subnets = self.subnet_set(c, public=False)
+        subnets = self.subnet_set(c, public=False, uniform=True)
         cluster_role, cluster_atts = self._role_with_attachments(c, "eks.amazonaws.com", "cluster", ("AmazonEKSClusterPolicy",))
         node_role, node_atts = self._role_with_attachments(c, "ec2.amazonaws.com", "nodes", ("AmazonEKSWorkerNodePolicy", "AmazonEKS_CNI_Policy", "AmazonEC2ContainerRegistryReadOnly"))
         self.principal_roles[c.id] = Expr(node_role + ".name")
@@ -723,28 +747,32 @@ class AwsGenerator(BaseGenerator):
         cl.set("role_arn", Expr(cluster_role + ".arn"))
         cl.set("version", c.props.get("version"))
         vc = cl.block("vpc_config")
-        vc.set("subnet_ids", subnets)
+        vc.set("subnet_ids", _ids(subnets))
         vc.set("endpoint_private_access", True)
         vc.set("endpoint_public_access", True)
+        self.info("public-endpoint", f'"{self.label(c)}": the Kubernetes API is reachable from the internet and protected by IAM. Limit it with tf.vpc_config.public_access_cidrs', c)
         ac = cl.block("access_config")
         ac.set("authentication_mode", "API")
         ac.set("bootstrap_cluster_creator_admin_permissions", True)
         cl.set("depends_on", cluster_atts)
         caddr = f"aws_eks_cluster.{cl.labels[1]}"
+        size = self._size(c, "t3.medium")
         ng = self.m.resource("compute", "aws_eks_node_group", c.name, c)
         ng.set("cluster_name", Expr(caddr + ".name"))
         ng.set("node_group_name", "default")
         ng.set("node_role_arn", Expr(node_role + ".arn"))
-        ng.set("subnet_ids", subnets)
-        ng.set("instance_types", [c.props.get("size") or "t3.medium"])
-        count = c.int_prop("count", 2)
+        ng.set("subnet_ids", _ids(subnets))
+        ng.set("instance_types", [size])
+        if _arm(size):
+            ng.set("ami_type", "AL2023_ARM_64_STANDARD")
+        low, desired, high = scaling(c, 1, 4, desired=2)
         sc = ng.block("scaling_config")
-        sc.set("desired_size", count)
-        sc.set("min_size", c.int_prop("min", min(count, 1)))
-        sc.set("max_size", max(c.int_prop("max", count * 2), count))
+        sc.set("desired_size", desired)
+        sc.set("min_size", low)
+        sc.set("max_size", max(high, 1))
         ng.block("update_config").set("max_unavailable", 1)
         ng.set("depends_on", node_atts)
-        self.h[c.id].update(sg=f"{caddr}.vpc_config[0].cluster_security_group_id", sg_is_attr=True, port=c.int_prop("port", 443))
+        self.h[c.id].update(sg=f"{caddr}.vpc_config[0].cluster_security_group_id", port=self.port_of(c, 443), placed=subnets)
         self.m.output(f"{c.name}_cluster_name", Expr(caddr + ".name"), f"Name of the {self.label(c)} cluster.")
 
     def _ecs_cluster(self) -> str:
@@ -759,21 +787,22 @@ class AwsGenerator(BaseGenerator):
     def build_compute_container_service(self, c: Component) -> None:
         cluster = self._ecs_cluster()
         public = self._public_ingress(c)
-        subnet = self.subnet_of(c, public=True if public else False)
+        subnet = self.subnet_of(c, public=public)
         sg = self.sg_of(c)
         exec_role = self._role(c, "ecs-tasks.amazonaws.com", "execution", ("service-role/AmazonECSTaskExecutionRolePolicy",))
         task_role = self._role(c, "ecs-tasks.amazonaws.com", "task")
         self.principal_roles[c.id] = Expr(task_role + ".name")
         log = self.m.resource("compute", "aws_cloudwatch_log_group", c.name, c)
-        log.set("name", template("/ecs/", Expr("var.name_prefix"), "-" + kebab(c.label or c.name)))
+        log.set("name", template("/ecs/", Expr("var.name_prefix"), "-" + self.slug(c)))
         log.set("retention_in_days", 30)
         image = c.props.get("image")
-        port = c.int_prop("port", 80)
+        port = self.port_of(c, 80)
+        ports = sorted({port} | self.connector_ports(c))
         container: dict[str, Any] = {
-            "name": kebab(c.label or c.name),
+            "name": self.slug(c),
             "image": image or "public.ecr.aws/nginx/nginx:stable",
             "essential": True,
-            "portMappings": [{"containerPort": port, "protocol": "tcp"}],
+            "portMappings": [{"containerPort": p, "protocol": "tcp"} for p in ports],
             "logConfiguration": {
                 "logDriver": "awslogs",
                 "options": {
@@ -784,14 +813,21 @@ class AwsGenerator(BaseGenerator):
             },
             "environment": [],
         }
-        if not image:
+        if not image and not any(r.verb == "pulls" and r.source == c.id for r in self.relations):
+            if ports != [80]:
+                # The placeholder must answer on the drawn ports, or health checks never pass.
+                listen = " ".join(f"listen {p};" for p in ports)
+                container["command"] = ["sh", "-c", f"echo 'server {{ {listen} root /usr/share/nginx/html; }}' > /etc/nginx/conf.d/default.conf && exec nginx -g 'daemon off;'"]
             self.info("placeholder-image", f'"{self.label(c)}" runs a placeholder nginx image. Set shape data image=... or connect it to a container registry', c)
+        cpu, memory = _fargate(float(c.props.get("cpu") or 0.25), c.int_prop("memory", 512))
+        if (memory != c.int_prop("memory", memory)) or cpu != float(c.props.get("cpu") or cpu / 1024) * 1024:
+            self.info("rounded-size", f'"{self.label(c)}": Fargate does not offer that CPU and memory pair, so it gets {cpu / 1024:g} vCPU and {memory} MB', c)
         td = self.m.resource("compute", "aws_ecs_task_definition", c.name, c)
-        td.set("family", template(Expr("var.name_prefix"), "-" + kebab(c.label or c.name)))
+        td.set("family", self.res_name(c))
         td.set("requires_compatibilities", ["FARGATE"])
         td.set("network_mode", "awsvpc")
-        td.set("cpu", c.props.get("cpu") or "256")
-        td.set("memory", c.props.get("memory") or "512")
+        td.set("cpu", str(cpu))
+        td.set("memory", str(memory))
         td.set("execution_role_arn", Expr(exec_role + ".arn"))
         td.set("task_role_arn", Expr(task_role + ".arn"))
         rp = td.block("runtime_platform")
@@ -804,97 +840,138 @@ class AwsGenerator(BaseGenerator):
         svc.set("desired_count", c.int_prop("count", 2))
         svc.set("launch_type", "FARGATE")
         nc = svc.block("network_configuration")
-        member_subnets = [Expr(subnet["subnet"] + ".id")]
-        nc.set("subnets", member_subnets)
+        nc.set("subnets", _ids([subnet]))
         nc.set("security_groups", [Expr(sg + ".id")])
-        nc.set("assign_public_ip", bool(subnet["public"]))
-        self.h[c.id].update(container=container, task_def=td, service=svc, port=port, sg=sg, exec_role=exec_role)
+        nc.set("assign_public_ip", subnet["public"])
+        self.h[c.id].update(container=container, task_def=td, service=svc, port=port, exec_role=exec_role, placed=[subnet], public_ip=subnet["public"])
 
     def build_compute_function(self, c: Component) -> None:
-        runtime_key = (c.props.get("runtime") or "python").lower()
-        runtime = RUNTIMES.get(runtime_key, runtime_key)
-        language = "python" if runtime.startswith("python") else "node" if runtime.startswith("nodejs") else None
-        sub = self.arch.ancestor(c, ["network.subnet"])
-        in_vpc = sub is not None and sub.cloud == "aws"
+        found = self.runtime_of(c, RUNTIMES)
+        if found is None:
+            return
+        language, version = found
+        runtime = "provided.al2023" if version is None else {"python": f"python{version}", "node": f"nodejs{version}.x"}.get(language, f"{language}{version}")
+        sub = self.within(c, "network.subnet")
         managed = ["service-role/AWSLambdaBasicExecutionRole"]
-        if in_vpc:
+        if sub is not None:
             managed.append("service-role/AWSLambdaVPCAccessExecutionRole")
         role = self._role(c, "lambda.amazonaws.com", managed=tuple(managed))
         self.principal_roles[c.id] = Expr(role + ".name")
-        fname = template(Expr("var.name_prefix"), "-" + kebab(c.label or c.name, max_len=40))
         log = self.m.resource("compute", "aws_cloudwatch_log_group", c.name, c)
-        log.set("name", template("/aws/lambda/", Expr("var.name_prefix"), "-" + kebab(c.label or c.name, max_len=40)))
+        log.set("name", template("/aws/lambda/", Expr("var.name_prefix"), "-" + self.slug(c, 40)))
         log.set("retention_in_days", 30)
         fn = self.m.resource("compute", "aws_lambda_function", c.name, c)
-        fn.set("function_name", fname)
+        fn.set("function_name", self.res_name(c, 64))
         fn.set("role", Expr(role + ".arn"))
         fn.set("runtime", runtime)
-        if language:
+        handler = c.props.get("handler")
+        if language in ("python", "node"):
+            handler = self._handler(c, handler, "main.handler" if language == "python" else "index.handler")
             self.m.require("archive", "hashicorp/archive", self.settings.provider_versions.get("archive", ARCHIVE_VERSION))
             stub_dir = f"functions/{c.name}"
-            for path, body in function_stub("aws", language, self.label(c)).items():
+            for path, body in function_stub("aws", language, self.label(c), handler=handler).items():
                 self.m.extra_files[f"{stub_dir}/{path}"] = body
             arc, _ = self.m.data("compute", "archive_file", c.name)
             arc.set("type", "zip")
             arc.set("source_dir", Expr(f'"${{path.module}}/{stub_dir}"'))
             arc.set("output_path", Expr(f'"${{path.module}}/.build/{c.name}.zip"'))
-            fn.set("handler", c.props.get("handler") or ("main.handler" if language == "python" else "index.handler"))
+            fn.set("handler", handler)
             fn.set("filename", Expr(f"data.archive_file.{c.name}.output_path"))
             fn.set("source_code_hash", Expr(f"data.archive_file.{c.name}.output_base64sha256"))
             self.info("function-stub", f'"{self.label(c)}" deploys a starter handler from {stub_dir}. Replace it with your code', c)
         else:
             var = self.m.variable(f"{c.name}_package", "string", f"Path to the deployment package (zip) for {self.label(c)}.", has_default=False)
-            fn.set("handler", c.props.get("handler") or "bootstrap")
+            if not handler:
+                handler = "bootstrap" if version is None else self.m.variable(f"{c.name}_handler", "string", f"Handler of {self.label(c)}, in the form {language} expects.", has_default=False)
+            fn.set("handler", handler)
             fn.set("filename", var)
+            fn.set("source_code_hash", Expr(f"filebase64sha256({var.text})"))
         fn.set("architectures", ["arm64"])
-        fn.set("memory_size", c.int_prop("memory", 256))
+        fn.set("memory_size", min(max(c.int_prop("memory", 256), 128), 10240))
         fn.set("timeout", 30)
         env = fn.block("environment")
         env_vars: dict[str, Any] = {}
         env.set("variables", env_vars)
-        if in_vpc:
-            sg = self.sg_of(c)
+        if sub is not None:
             vc = fn.block("vpc_config")
-            vc.set("subnet_ids", [Expr(self.h[sub.id]["subnet"] + ".id")])
-            vc.set("security_group_ids", [Expr(sg + ".id")])
-            self.h[c.id]["sg"] = sg
+            vc.set("subnet_ids", _ids([self.h[sub.id]]))
+            vc.set("security_group_ids", [Expr(self.sg_of(c) + ".id")])
+            self.h[c.id]["placed"] = [self.h[sub.id]]
         fn.set("depends_on", [Expr(f"aws_cloudwatch_log_group.{log.labels[1]}")])
         addr = f"aws_lambda_function.{fn.labels[1]}"
-        self.h[c.id].update(function=addr, env=env_vars, env_block=env, fn_block=fn, in_vpc=in_vpc)
+        self.h[c.id].update(function=addr, env=env_vars, env_block=env, fn_block=fn, in_vpc=sub is not None)
         self.m.output(f"{c.name}_function_name", Expr(addr + ".function_name"), f"Name of the {self.label(c)} function.")
+
+    def _handler(self, c: Component, handler: Optional[str], default: str) -> str:
+        module, _, function = (handler or default).rpartition(".")
+        if not usable_name(function) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", module):
+            self.error("bad-shape-data", f'"{self.label(c)}": handler "{handler}" is not in the form file.function, so {default} is used', c)
+            return default
+        return handler or default
 
     # ------------------------------------------------------------------- edge
 
+    def _cannot_route(self, lb: Component, dst: Component) -> Optional[str]:
+        """Why a load balancer cannot send traffic to a component, or None."""
+        if dst.id in self.skipped:
+            return "one end was not generated"
+        if dst.kind == "compute.function":
+            return "a network load balancer cannot target a Lambda function" if self.h[lb.id]["network"] else None
+        if dst.kind not in ("compute.vm", "compute.autoscaling", "compute.container_service"):
+            return f"a load balancer cannot route to {KINDS[dst.kind].title} on AWS"
+        return None if self._same_vpc(lb, dst) else "they are in different VPCs, and drawform does not generate peering"
+
+    def _target_port(self, rel: Relation, dst: Component) -> int:
+        return 0 if dst.kind == "compute.function" else int(rel.props.get("port") or self.h[dst.id]["port"])
+
+    def _pool_key(self, rel: Relation, dst: Component) -> tuple[Any, ...]:
+        """Targets with the same key share a target group. Servers drawn side by side do."""
+        port = self._target_port(rel, dst)
+        if dst.kind == "compute.vm":
+            return ("vm", port, tuple(sorted(rel.paths)), dst.props.get("health_path") or "/")
+        return (dst.id, port)
+
     def build_edge_load_balancer(self, c: Component) -> None:
-        network = c.variant == "network"
-        if c.props.get("public"):
-            public = c.flag("public")
-        else:
-            public = any(r.target == c.id and r.verb in ("ingress", "origin", "alias") for r in self.relations)
-        subnets = self.subnet_set(c, public=public)
+        hl = self.h[c.id]
+        network = hl["network"] = c.variant == "network"
+        inbound = [r for r in self.relations if r.target == c.id]
+        verbs = {r.verb for r in inbound}
+        public = c.flag("public") if c.props.get("public") else bool(verbs & {"ingress", "origin", "alias"})
+        vpc = self._vpc_of(c)
+        subnets = self.subnet_set(c, public=public, uniform=True)
         sg = self.sg_of(c)
         lb = self.m.resource("edge", "aws_lb", c.name, c)
-        lb.set("name", Expr(f'trimsuffix(substr("${{var.name_prefix}}-{kebab(c.label or c.name, max_len=24)}", 0, 32), "-")'))
+        lb.set("name", self.res_name(c, 32))
         lb.set("load_balancer_type", "network" if network else "application")
         lb.set("internal", not public)
         lb.set("security_groups", [Expr(sg + ".id")])
-        lb.set("subnets", subnets)
+        lb.set("subnets", _ids(subnets))
         if not network:
             lb.set("drop_invalid_header_fields", True)
         addr = f"aws_lb.{lb.labels[1]}"
-        vpc = self._vpc_of(c)
-        https = (
-            any(r.props.get("protocol") == "https" for r in self.relations if r.target == c.id)
-            or c.props.get("port") == "443"
-            or c.props.get("protocol") == "https"
-        )
-        cdn_only = public and not c.props.get("public") and all(
-            r.verb == "origin" for r in self.relations if r.target == c.id and r.verb in ("ingress", "origin", "alias")
-        )
-        mode = "cdn" if cdn_only and not network else "public" if public else "vpc"
-        self.h[c.id].update(lb=addr, sg=sg, public=public, network=network, vpc=vpc, https=https and not network, mode=mode, link_sgs=[])
-        self.lb_targets[c.id] = []
+        routed = [(r, d) for r, d in ((r, self.arch.get(r.target)) for r in self.relations if r.source == c.id and r.verb == "routes") if not self._cannot_route(c, d)]
+        port = c.int_prop("port", 0) or min((int(r.props["port"]) for r in inbound if r.verb == "ingress" and r.props.get("port")), default=0)
+        encrypted = port == 443 or c.props.get("protocol") == "https" or any(r.props.get("protocol") == "https" for r in inbound)
+        # The main listener serves the usual web port when one is drawn, else the lowest.
+        target_ports = {self._target_port(r, d) for r, d in routed if not r.paths or network} - {0}
+        main_port = min(target_ports, key=lambda p: (p != port, p not in (80, 443), p), default=0)
+        front = port or (443 if encrypted else main_port if network and main_port else 80)
+        scheme = "tcp" if network else "https" if encrypted else "http"
+        if network and encrypted:
+            self.info("tls-passthrough", f'"{self.label(c)}" is a network load balancer, so it passes TLS through. Its targets must hold the certificate', c)
+        # Only CloudFront reaches it: no users, DNS record, API gateway or public flag.
+        cdn_only = public and not network and not c.props.get("public") and verbs == {"origin"}
+        hl.update(lb=addr, sg=sg, public=public, vpc=vpc, https=encrypted and not network, link_sgs=[], pools={}, paths={}, front=front, main_port=main_port,
+                  open_to="cloudfront" if cdn_only else "internet" if public else "vpc", listener=f"aws_lb_listener.{c.name}_{scheme}" if routed else None,
+                  shared=Counter(self._pool_key(r, d) for r, d in routed))
         self.m.output(f"{c.name}_dns_name", Expr(addr + ".dns_name"), f"DNS name of {self.label(c)}.")
+
+    def _lb_host(self, lb: Component) -> Any:
+        """The hostname other services use. HTTPS needs the name in its certificate."""
+        hl = self.h[lb.id]
+        if not hl["https"]:
+            return Expr(hl["lb"] + ".dns_name")
+        return self.m.variable(f"{lb.name}_domain", "string", f"Domain name in the certificate of {self.label(lb)}. Point its DNS record at the load balancer.", has_default=False)
 
     def build_edge_api_gateway(self, c: Component) -> None:
         api = self.m.resource("edge", "aws_apigatewayv2_api", c.name, c)
@@ -905,17 +982,28 @@ class AwsGenerator(BaseGenerator):
         stage.set("api_id", Expr(addr + ".id"))
         stage.set("name", "$default")
         stage.set("auto_deploy", True)
-        self.h[c.id].update(api=addr, routes=set())
+        self.h[c.id].update(api=addr, routes=set(), links={})
         self.m.output(f"{c.name}_url", Expr(addr + ".api_endpoint"), f"Invoke URL of {self.label(c)}.")
 
+    def _cannot_serve(self, dst: Component) -> Optional[str]:
+        """Why CloudFront cannot use a component as an origin, or None."""
+        if dst.id in self.skipped:
+            return "one end was not generated"
+        if dst.kind == "storage.object":
+            return None
+        if dst.kind != "edge.load_balancer":
+            return f"CloudFront reaches {KINDS[dst.kind].title} through a load balancer. Draw one in front of it"
+        if not self.h[dst.id]["public"]:
+            return "CloudFront needs a public (internet-facing) load balancer"
+        return None if self.h[dst.id]["listener"] else "the load balancer has no targets"
+
     def build_edge_cdn(self, c: Component) -> None:
-        origins = [r for r in self.relations if r.source == c.id and r.verb == "origin"]
-        if not origins:
-            self.error("cdn-without-origin", f'"{self.label(c)}" has no origin. Connect it to a bucket or load balancer', c)
-            return
+        origins = [self.arch.get(r.target) for r in self.relations if r.source == c.id and r.verb == "origin"]
+        if all(self._cannot_serve(o) for o in origins):
+            return self.skip(c, "cdn-without-origin", f'"{self.label(c)}" has no origin it can use, so it was not generated. Connect it to a bucket or a public load balancer')
         d = self.m.resource("edge", "aws_cloudfront_distribution", c.name, c)
         d.set("enabled", True)
-        d.set("comment", f"{self.label(c)}"[:128])
+        d.set("comment", self.label(c)[:128])
         d.set("price_class", "PriceClass_100")
         d.set("is_ipv6_enabled", True)
         self.h[c.id].update(dist=d, addr=f"aws_cloudfront_distribution.{d.labels[1]}", origins=[], behaviours=[])
@@ -924,23 +1012,30 @@ class AwsGenerator(BaseGenerator):
     def build_edge_dns(self, c: Component) -> None:
         domain = c.props.get("domain") or _domain_in(c.label)
         z = self.m.resource("edge", "aws_route53_zone", c.name, c)
-        if domain:
-            z.set("name", domain)
-        else:
-            z.set("name", self.m.variable(f"{c.name}_domain", "string", f"Domain name for the {self.label(c)} hosted zone.", has_default=False))
+        z.set("name", domain or self.m.variable(f"{c.name}_domain", "string", f"Domain name for the {self.label(c)} hosted zone.", has_default=False))
         addr = f"aws_route53_zone.{z.labels[1]}"
-        self.h[c.id].update(zone=addr, records=0)
+        self.h[c.id].update(zone=addr, domain=domain, records=set())
         self.m.output(f"{c.name}_name_servers", Expr(addr + ".name_servers"), f"Name servers for {self.label(c)}.")
 
     # -------------------------------------------------------------- relations
 
-    def _principal(self, c: Component) -> Optional[Expr]:
-        return self.principal_roles.get(c.id)
-
     def _statement(self, principal: Component, actions: list[str], resources: list[Any], sid: str) -> None:
-        self.policies.setdefault(principal.id, []).append(
-            {"Sid": sid[:64], "Effect": "Allow", "Action": actions, "Resource": resources}
-        )
+        self.policies.setdefault(principal.id, []).append({"Sid": sid, "Effect": "Allow", "Action": actions, "Resource": resources})
+
+    def _invoke_permission(self, section: str, src: Component, fn: Component, service: str, source_arn: Expr) -> str:
+        """Let a service call a function on behalf of one source."""
+        perm = self.m.resource(section, "aws_lambda_permission", f"{src.name}_{fn.name}")
+        perm.set("statement_id", f"allow-{self.slug(src, 80)}")
+        perm.set("action", "lambda:InvokeFunction")
+        perm.set("function_name", Expr(self.h[fn.id]["function"] + ".function_name"))
+        perm.set("principal", service)
+        perm.set("source_arn", source_arn)
+        return f"aws_lambda_permission.{perm.labels[1]}"
+
+    def _key_service(self, c: Component, service: str, condition: Optional[dict[str, Any]] = None) -> None:
+        """Let an AWS service use the customer managed key of a component, when it has one."""
+        if self.h[c.id].get("cmk_comp"):
+            self.key_services.setdefault(self.h[c.id]["cmk_comp"], {})[service] = condition
 
     def _env(self, c: Component, key: str, value: Any) -> None:
         h = self.h[c.id]
@@ -953,14 +1048,11 @@ class AwsGenerator(BaseGenerator):
         access = rel.props.get("access", "readwrite")
         read, write = access in ("read", "readwrite"), access in ("write", "readwrite")
         hd = self.h[dst.id]
-        sid = snake(f"{dst.name}_{access}").replace("_", " ").title().replace(" ", "")
-        if self._principal(src) is None:
-            self.unwired(rel, f'"{self.label(src)}" has no IAM role to grant')
-            return
+        sid = f"{dst.name}_{access}"
         if dst.kind == "storage.object":
             actions = (["s3:GetObject"] if read else []) + (["s3:PutObject", "s3:DeleteObject"] if write else [])
-            self._statement(src, actions, [Expr(f"\"${{{hd['bucket']}.arn}}/*\"")], sid + "Objects")
-            self._statement(src, ["s3:ListBucket"], [Expr(hd["bucket"] + ".arn")], sid + "List")
+            self._statement(src, actions, [Expr(f"\"${{{hd['bucket']}.arn}}/*\"")], sid + "_objects")
+            self._statement(src, ["s3:ListBucket"], [Expr(hd["bucket"] + ".arn")], sid + "_list")
             self._env(src, self.env_name(dst, "BUCKET"), Expr(hd["bucket"] + ".id"))
         elif dst.kind == "database.nosql":
             actions = (["dynamodb:GetItem", "dynamodb:BatchGetItem", "dynamodb:Query", "dynamodb:Scan", "dynamodb:ConditionCheckItem"] if read else []) + (
@@ -972,85 +1064,86 @@ class AwsGenerator(BaseGenerator):
             self._statement(src, actions + ["sqs:GetQueueAttributes", "sqs:GetQueueUrl"], [Expr(hd["queue"] + ".arn")], sid)
             self._env(src, self.env_name(dst, "QUEUE_URL"), Expr(hd["queue"] + ".url"))
         elif dst.kind == "messaging.topic":
+            if access == "read":
+                return self.unwired(rel, "a topic pushes its messages. Draw the arrow from the topic, or put a queue between them")
             self._statement(src, ["sns:Publish"], [Expr(hd["topic"] + ".arn")], sid)
             self._env(src, self.env_name(dst, "TOPIC_ARN"), Expr(hd["topic"] + ".arn"))
         elif dst.kind == "security.secret":
-            self._statement(src, ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"], [hd["arn"]], sid)
+            actions = (["secretsmanager:GetSecretValue"] if access != "write" else []) + (["secretsmanager:PutSecretValue"] if access == "write" else [])
+            self._statement(src, actions + ["secretsmanager:DescribeSecret"], [hd["arn"]], sid)
             self._env(src, self.env_name(dst, "SECRET_ARN"), hd["arn"])
         elif dst.kind == "security.kms":
             self._statement(src, ["kms:Decrypt", "kms:Encrypt", "kms:GenerateDataKey*", "kms:DescribeKey"], [hd["arn"]], sid)
-        else:
-            self.unwired(rel, f"no access rule for {dst.kind}")
-            return
         key = hd.get("cmk")
         if key is not None:
-            self._statement(src, ["kms:Decrypt", "kms:GenerateDataKey*"], [key], sid + "Key")
+            self._statement(src, ["kms:Decrypt", "kms:GenerateDataKey*"], [key], sid + "_key")
         self.effect(rel, f"IAM: {self.label(src)} may {access} {self.label(dst)}")
 
     def wire_connects(self, rel: Relation, src: Component, dst: Component) -> None:
-        port = int(rel.props.get("port") or self.h[dst.id].get("port") or 0)
-        if src.kind == "compute.function" and not self.h[src.id].get("in_vpc"):
+        port = self.h[dst.id]["port"]
+        if src.kind == "compute.function" and not self.h[src.id]["in_vpc"]:
             self.warn(
                 "unreachable",
                 f'"{self.label(src)}" connects to "{self.label(dst)}" but is not drawn inside a subnet, so it cannot reach the private endpoint. Draw the function inside a private subnet',
                 src,
             )
-            self.unwired(rel, "the function is not in the VPC")
-            return
-        src_sg = self.h[src.id].get("sg") or self.sg_of(src)
-        if self.h[src.id].get("sg_is_attr"):
-            rule = self.m.resource("network", "aws_vpc_security_group_ingress_rule", f"{dst.name}_from_{src.name}_{port}")
-            rule.set("security_group_id", Expr(self.sg_of(dst) + ".id"))
-            rule.set("description", f"{self.label(src)} to {self.label(dst)}")
-            rule.set("ip_protocol", "tcp")
-            rule.set("from_port", port)
-            rule.set("to_port", port)
-            rule.set("referenced_security_group_id", Expr(src_sg))
-        else:
-            self.allow(dst, port, source_sg=src_sg, why=f"{self.label(src)} to {self.label(dst)}")
-        endpoint = self.h[dst.id].get("endpoint")
-        if endpoint is not None:
-            self._env(src, self.env_name(dst, "HOST"), endpoint)
+            return self.unwired(rel, "the function is not in the VPC")
+        if not self._same_vpc(src, dst):
+            return self.unwired(rel, "they are in different VPCs, and drawform does not generate peering")
+        if rel.props.get("port") and int(rel.props["port"]) != port:
+            self.warn("port-mismatch", f'The connector from "{self.label(src)}" to "{self.label(dst)}" says port {rel.props["port"]}, but "{self.label(dst)}" listens on {port}. Port {port} was opened', dst)
+        self.allow(dst, port, src, f"{self.label(src)} to {self.label(dst)}")
+        self._env(src, self.env_name(dst, "HOST"), self.h[dst.id]["endpoint"])
         secret = self.h[dst.id].get("secret")
-        if secret is not None and self._principal(src) is not None:
-            self._statement(src, ["secretsmanager:GetSecretValue"], [secret], snake(f"{dst.name}_credentials").replace("_", " ").title().replace(" ", ""))
+        if secret is not None:
+            self._statement(src, ["secretsmanager:GetSecretValue"], [secret], f"{dst.name}_credentials")
             self._env(src, self.env_name(dst, "SECRET_ARN"), secret)
         self.effect(rel, f"security group: {self.label(src)} may reach {self.label(dst)} on port {port}")
 
     def wire_pulls(self, rel: Relation, src: Component, dst: Component) -> None:
         h = self.h[src.id]
-        if "container" in h and dst.kind == "devops.container_registry":
+        if src.kind == "compute.function":
+            return self.unwired(rel, "functions are generated from a zip package, not a container image")
+        if src.kind == "compute.container_service":
             if not src.props.get("image"):
                 h["container"]["image"] = Expr(f'"${{{self.h[dst.id]["repo"]}.repository_url}}:latest"')
-            self.effect(rel, "task pulls its image from the repository (execution role has ECR read access)")
+                self.info("push-image", f'"{self.label(src)}" runs the latest image in "{self.label(dst)}". Push one before its tasks can start', src)
+            self.effect(rel, "the execution role may pull from the repository")
         elif src.kind == "compute.kubernetes":
             self.effect(rel, "EKS nodes can pull from ECR (AmazonEC2ContainerRegistryReadOnly)")
-        elif self._principal(src) is not None:
-            self._statement(src, ["ecr:GetAuthorizationToken"], ["*"], "EcrAuth")
-            self._statement(src, ["ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer", "ecr:BatchCheckLayerAvailability"], [self.h[dst.id]["arn"]], snake(dst.name + "_pull").title().replace("_", ""))
-            self.effect(rel, f"IAM: {self.label(src)} may pull images")
         else:
-            self.unwired(rel, "no principal to grant")
+            self._statement(src, ["ecr:GetAuthorizationToken"], ["*"], "ecr_auth")
+            self._statement(src, ["ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer", "ecr:BatchCheckLayerAvailability"], [self.h[dst.id]["arn"]], f"{dst.name}_pull")
+            self.effect(rel, f"IAM: {self.label(src)} may pull images")
 
     def wire_ingress(self, rel: Relation, src: Component, dst: Component) -> None:
-        if dst.kind in ("compute.vm", "compute.autoscaling", "compute.container_service"):
-            port = int(rel.props.get("port") or self.h[dst.id].get("port") or 80)
-            self.allow(dst, port, cidr="0.0.0.0/0", why=f"{self.label(src)} to {self.label(dst)}")
-            self.effect(rel, f"security group open to the internet on port {port}")
+        h = self.h[dst.id]
+        if dst.kind in ("compute.vm", "compute.container_service", "compute.autoscaling"):
+            if not h.get("public_ip"):
+                why = "instances in a group get no public IP" if dst.kind == "compute.autoscaling" else "it is in a private subnet, so it gets no public IP"
+                return self.unwired(rel, f"{why}. Put a public load balancer in front")
+            port = int(rel.props.get("port") or h["port"])
+            self.allow(dst, port, "internet", f"{self.label(src)} to {self.label(dst)}")
+            self.effect(rel, f"public IP, and the security group is open to the internet on port {port}")
         elif dst.kind == "compute.function":
-            url = self.m.resource("compute", "aws_lambda_function_url", dst.name, dst)
-            url.set("function_name", Expr(self.h[dst.id]["function"] + ".function_name"))
-            url.set("authorization_type", "AWS_IAM")
-            self.m.output(f"{dst.name}_url", Expr(f"aws_lambda_function_url.{url.labels[1]}.function_url"), f"Function URL of {self.label(dst)}.")
-            self.warn("iam-auth", f'"{self.label(dst)}" gets a function URL that requires IAM auth. Put an API gateway in front for public access', dst)
+            if not self.m.has("aws_lambda_function_url", dst.name):
+                url = self.m.resource("compute", "aws_lambda_function_url", dst.name, dst)
+                url.set("function_name", Expr(h["function"] + ".function_name"))
+                url.set("authorization_type", "AWS_IAM")
+                self.m.output(f"{dst.name}_url", Expr(f"aws_lambda_function_url.{url.labels[1]}.function_url"), f"Function URL of {self.label(dst)}.")
+                self.warn("iam-auth", f'"{self.label(dst)}" gets a function URL that requires IAM auth. Put an API gateway in front for public access', dst)
             self.effect(rel, "Lambda function URL (IAM auth)")
+        elif dst.kind == "compute.kubernetes":
+            self.unwired(rel, "traffic enters a cluster through a Kubernetes service or ingress, which drawform does not generate")
+        elif dst.kind == "edge.load_balancer" and not h["public"]:
+            self.unwired(rel, "the load balancer is marked as private or internal")
         else:
             self.effect(rel, "public entry point")
 
-    def _target_group(self, lb: Component, target: Component, ttype: str, port: int, rel: Relation) -> str:
+    def _target_group(self, lb: Component, target: Component, ttype: str, port: int, shared: bool) -> str:
         hl = self.h[lb.id]
-        tg = self.m.resource("edge", "aws_lb_target_group", f"{lb.name}_{target.name}", target)
-        tg.set("name", Expr(f'trimsuffix(substr("${{var.name_prefix}}-{kebab(lb.label or lb.name, max_len=12)}-{kebab(target.label or target.name, max_len=16)}", 0, 32), "-")'))
+        tg = self.m.resource("edge", "aws_lb_target_group", f"{lb.name}_vms_{port}" if shared else f"{lb.name}_{target.name}", target)
+        tg.set("name", self.named(kebab(tg.labels[1], max_len=200), 32))
         tg.set("target_type", ttype)
         if ttype != "lambda":
             tg.set("port", port)
@@ -1062,181 +1155,171 @@ class AwsGenerator(BaseGenerator):
             else:
                 hc.set("path", target.props.get("health_path") or "/")
                 hc.set("matcher", "200-399")
-        addr = f"aws_lb_target_group.{tg.labels[1]}"
-        self.lb_targets[lb.id].append({"tg": addr, "path": rel.props.get("path"), "port": port, "target": target})
-        return addr
+        return f"aws_lb_target_group.{tg.labels[1]}"
 
     def wire_routes(self, rel: Relation, src: Component, dst: Component) -> None:
         if src.kind == "edge.api_gateway":
             return self._api_route(rel, src, dst)
-        hl = self.h[src.id]
-        port = int(rel.props.get("port") or self.h[dst.id].get("port") or 80)
-        if dst.kind == "compute.vm":
-            tg = self._target_group(src, dst, "instance", port, rel)
+        if why := self._cannot_route(src, dst):
+            return self.unwired(rel, why)
+        hl, h = self.h[src.id], self.h[dst.id]
+        port, key = self._target_port(rel, dst), self._pool_key(rel, dst)
+        paths = {read_path(p) for p in rel.paths}
+        if paths and hl["network"]:
+            self.warn("ignored-path", f'"{self.label(src)}" is a network load balancer, which cannot route by path. {", ".join(rel.paths)} was ignored', src)
+            paths = set()
+        if hl["network"] and any(k != key and p["port"] == port for k, p in hl["pools"].items()):
+            return self.unwired(rel, f"another target already receives port {port} of this network load balancer")
+        free = {p for p in paths if hl["paths"].setdefault(p, key) == key}
+        if paths and not free:
+            return self.unwired(rel, f'another target already receives {", ".join(rel.paths)}')
+        if paths - free:
+            self.warn("duplicate-path", f'"{self.label(src)}" sends {", ".join(sorted(p.stem for p in paths - free))} to several targets. "{self.label(dst)}" does not receive it', src)
+        pool = hl["pools"].get(key)
+        if pool is None:
+            ttype = {"compute.function": "lambda", "compute.container_service": "ip"}.get(dst.kind, "instance")
+            pool = hl["pools"][key] = {"tg": self._target_group(src, dst, ttype, port, hl["shared"][key] > 1), "paths": free, "port": port or hl["main_port"], "target": dst, "waiting": []}
+        else:
+            self.m.addresses[dst.id].append(pool["tg"])
+            pool["paths"] = pool["paths"] | free if pool["paths"] and free else set()
+        tg = pool["tg"]
+        if dst.kind == "compute.function":
+            perm = self._invoke_permission("edge", src, dst, "elasticloadbalancing.amazonaws.com", Expr(tg + ".arn"))
+        if dst.kind in ("compute.vm", "compute.function"):
             att = self.m.resource("edge", "aws_lb_target_group_attachment", f"{src.name}_{dst.name}")
             att.set("target_group_arn", Expr(tg + ".arn"))
-            att.set("target_id", Expr(self.h[dst.id]["instance"] + ".id"))
+            if dst.kind == "compute.function":
+                att.set("target_id", Expr(h["function"] + ".arn"))
+                att.set("depends_on", [Expr(perm)])
+                return self.effect(rel, "Lambda target group with invoke permission")
+            att.set("target_id", Expr(h["instance"] + ".id"))
             att.set("port", port)
         elif dst.kind == "compute.autoscaling":
-            tg = self._target_group(src, dst, "instance", port, rel)
-            asg: Block = self.h[dst.id]["asg"]
-            existing = next((a for a in asg.body if getattr(a, "name", None) == "target_group_arns"), None)
-            if existing is None:
-                asg.set("target_group_arns", [Expr(tg + ".arn")])
-            else:
-                existing.value.append(Expr(tg + ".arn"))
-            for item in asg.body:
-                if getattr(item, "name", None) == "health_check_type":
-                    item.value = "ELB"
-        elif dst.kind == "compute.container_service":
-            tg = self._target_group(src, dst, "ip", port, rel)
-            svc: Block = self.h[dst.id]["service"]
-            lbb = svc.block("load_balancer")
-            lbb.set("target_group_arn", Expr(tg + ".arn"))
-            lbb.set("container_name", self.h[dst.id]["container"]["name"])
-            lbb.set("container_port", port)
-            self.h[src.id].setdefault("ecs_services", []).append(svc)
-        elif dst.kind == "compute.function":
-            if hl["network"]:
-                return self.unwired(rel, "a network load balancer cannot target a Lambda function")
-            tg = self._target_group(src, dst, "lambda", port, rel)
-            perm = self.m.resource("edge", "aws_lambda_permission", f"{src.name}_{dst.name}")
-            perm.set("statement_id", "AllowExecutionFromALB")
-            perm.set("action", "lambda:InvokeFunction")
-            perm.set("function_name", Expr(self.h[dst.id]["function"] + ".function_name"))
-            perm.set("principal", "elasticloadbalancing.amazonaws.com")
-            perm.set("source_arn", Expr(tg + ".arn"))
-            att = self.m.resource("edge", "aws_lb_target_group_attachment", f"{src.name}_{dst.name}")
-            att.set("target_group_arn", Expr(tg + ".arn"))
-            att.set("target_id", Expr(self.h[dst.id]["function"] + ".arn"))
-            att.set("depends_on", [Expr(f"aws_lambda_permission.{perm.labels[1]}")])
-            self.effect(rel, "Lambda target group with invoke permission")
-            return
+            asg: Block = h["asg"]
+            asg.set("target_group_arns", (asg.get("target_group_arns") or []) + [Expr(tg + ".arn")])
+            if h["own_image"]:
+                asg.set("health_check_type", "ELB")
         else:
-            return self.unwired(rel, f"a load balancer cannot route to {dst.kind} on AWS")
-        if dst.kind != "compute.function":
-            self.allow(dst, port, source_sg=hl["sg"], why=f"{self.label(src)} to {self.label(dst)}")
+            lbb = h["service"].block("load_balancer")
+            lbb.set("target_group_arn", Expr(tg + ".arn"))
+            lbb.set("container_name", h["container"]["name"])
+            lbb.set("container_port", port)
+            pool["waiting"].append(h.setdefault("after", []))
+        self.allow(dst, port, src, f"{self.label(src)} to {self.label(dst)}")
         self.effect(rel, f"target group on port {port}")
 
     def _api_route(self, rel: Relation, api: Component, dst: Component) -> None:
         ha = self.h[api.id]
-        path = rel.props.get("path")
-        if path:
-            p = path.rstrip("*").rstrip("/") or ""
-            route_key = f"ANY {p}/{{proxy+}}" if path.endswith("*") else f"ANY {path}"
-        elif "$default" not in ha["routes"]:
-            route_key = "$default"
-        else:
-            route_key = f"ANY /{kebab(dst.label or dst.name)}/{{proxy+}}"
-            self.warn("route-path", f'"{self.label(api)}" routes to several targets without paths, so "{self.label(dst)}" got {route_key}. Put the path on the connector label', api)
-        if route_key in ha["routes"]:
-            return self.unwired(rel, f"route {route_key} is already used")
-        ha["routes"].add(route_key)
+        hl = self.h[dst.id]
+        if dst.kind == "compute.container_service":
+            return self.unwired(rel, "HTTP APIs reach containers through a load balancer. Route the API to a load balancer in front of the service")
+        if dst.kind == "edge.load_balancer" and not hl["listener"]:
+            return self.unwired(rel, "the load balancer has no targets")
+        keys: list[str] = []
+        for path in map(read_path, rel.paths):
+            keys += ([f"ANY {path.stem}"] if path.scope != "below" else []) + ([f"ANY {path.stem}/{{proxy+}}"] if path.scope != "exact" else [])
+        if not keys and "$default" not in ha["routes"]:
+            keys = ["$default"]
+        elif not keys:
+            keys = [f"ANY /{self.slug(dst)}/{{proxy+}}"]
+            self.warn("route-path", f'"{self.label(api)}" routes to several targets without paths, so "{self.label(dst)}" got {keys[0]}. Put the path on the connector label', api)
+        new = [k for k in dict.fromkeys(keys) if k not in ha["routes"]]
+        if not new:
+            return self.unwired(rel, f"route {keys[0]} is already used")
+        ha["routes"].update(new)
         integ = self.m.resource("edge", "aws_apigatewayv2_integration", f"{api.name}_{dst.name}")
         integ.set("api_id", Expr(ha["api"] + ".id"))
         if dst.kind == "compute.function":
             integ.set("integration_type", "AWS_PROXY")
-            integ.set("integration_uri", Expr(self.h[dst.id]["function"] + ".invoke_arn"))
+            integ.set("integration_uri", Expr(hl["function"] + ".invoke_arn"))
             integ.set("payload_format_version", "2.0")
-            perm = self.m.resource("edge", "aws_lambda_permission", f"{api.name}_{dst.name}")
-            perm.set("statement_id", "AllowExecutionFromAPIGateway")
-            perm.set("action", "lambda:InvokeFunction")
-            perm.set("function_name", Expr(self.h[dst.id]["function"] + ".function_name"))
-            perm.set("principal", "apigateway.amazonaws.com")
-            perm.set("source_arn", Expr(f'"${{{ha["api"]}.execution_arn}}/*/*"'))
-        elif dst.kind == "edge.load_balancer":
-            hl = self.h[dst.id]
-            listener = hl.get("listener_addr")
-            if listener is None:
-                hl["listener_addr"] = listener = f"aws_lb_listener.{dst.name}_http"
+            if not self.m.has("aws_lambda_permission", f"{api.name}_{dst.name}"):
+                self._invoke_permission("edge", api, dst, "apigateway.amazonaws.com", Expr(f'"${{{ha["api"]}.execution_arn}}/*/*"'))
+        else:
             integ.set("integration_type", "HTTP_PROXY")
             integ.set("integration_method", "ANY")
             if hl["public"]:
-                integ.set("integration_uri", Expr(f'"http://${{{hl["lb"]}.dns_name}}"'))
+                scheme = "https" if hl["https"] else "http"
+                port = "" if hl["front"] == (443 if hl["https"] else 80) else f":{hl['front']}"
+                integ.set("integration_uri", template(f"{scheme}://", self._lb_host(dst), port))
+                # Without this every request would arrive at the root path.
+                integ.set("request_parameters", {"overwrite:path": "$request.path"})
             else:
-                link = self._vpc_link(api, dst)
                 integ.set("connection_type", "VPC_LINK")
-                integ.set("connection_id", Expr(link + ".id"))
-                integ.set("integration_uri", Expr(listener + ".arn"))
-        else:
-            self.m.sections["edge"].remove(integ)
-            return self.unwired(rel, "HTTP APIs reach containers through a load balancer. Route the API to a load balancer in front of the service")
-        route = self.m.resource("edge", "aws_apigatewayv2_route", f"{api.name}_{dst.name}")
-        route.set("api_id", Expr(ha["api"] + ".id"))
-        route.set("route_key", route_key)
-        route.set("target", Expr(f'"integrations/${{aws_apigatewayv2_integration.{integ.labels[1]}.id}}"'))
-        self.effect(rel, f"API route {route_key}")
+                integ.set("connection_id", Expr(self._vpc_link(api, dst) + ".id"))
+                integ.set("integration_uri", Expr(hl["listener"] + ".arn"))
+                if hl["https"]:
+                    integ.block("tls_config").set("server_name_to_verify", self._lb_host(dst))
+        for key in new:
+            route = self.m.resource("edge", "aws_apigatewayv2_route", f"{api.name}_{dst.name}")
+            route.set("api_id", Expr(ha["api"] + ".id"))
+            route.set("route_key", key)
+            route.set("target", Expr(f'"integrations/${{aws_apigatewayv2_integration.{integ.labels[1]}.id}}"'))
+        self.effect(rel, f"API route {', '.join(new)}")
 
     def _vpc_link(self, api: Component, lb: Component) -> str:
-        ha = self.h[api.id]
-        if "vpc_link" in ha:
-            return ha["vpc_link"]
-        vpc = self._vpc_of(lb)
-        sg = self._sg(f"{api.name}_vpc_link", api, vpc, None)
-        link = self.m.resource("edge", "aws_apigatewayv2_vpc_link", api.name, api)
-        link.set("name", self.res_name(api))
-        link.set("subnet_ids", self.subnet_set(lb, public=False))
-        link.set("security_group_ids", [Expr(sg + ".id")])
-        ha["vpc_link"] = f"aws_apigatewayv2_vpc_link.{link.labels[1]}"
-        self.h[lb.id]["link_sgs"].append((sg, api))
-        return ha["vpc_link"]
+        """One link per API and VPC, let into the load balancer's security group."""
+        links, vpc = self.h[api.id]["links"], self.h[lb.id]["vpc"]
+        if vpc.id not in links:
+            name = f"{api.name}_{vpc.name}" if links else api.name
+            sg = self._sg(f"{name}_vpc_link", api, vpc, None, end="-vpc-link")
+            link = self.m.resource("edge", "aws_apigatewayv2_vpc_link", name, api)
+            link.set("name", self.res_name(api))
+            link.set("subnet_ids", _ids(self.subnet_set(lb, public=False, uniform=True)))
+            link.set("security_group_ids", [Expr(sg + ".id")])
+            links[vpc.id] = (f"aws_apigatewayv2_vpc_link.{link.labels[1]}", sg)
+        address, sg = links[vpc.id]
+        self.h[lb.id]["link_sgs"].append((sg, f"{self.label(api)} VPC link"))
+        return address
 
     def wire_triggers(self, rel: Relation, src: Component, dst: Component) -> None:
-        fn = self.h[dst.id].get("function")
+        fn, hs = self.h[dst.id]["function"], self.h[src.id]
         if src.kind == "messaging.queue":
             esm = self.m.resource("messaging", "aws_lambda_event_source_mapping", f"{src.name}_{dst.name}")
-            esm.set("event_source_arn", Expr(self.h[src.id]["queue"] + ".arn"))
+            esm.set("event_source_arn", hs["arn"])
             esm.set("function_name", Expr(fn + ".arn"))
             esm.set("batch_size", 10)
-            self._statement(dst, ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes", "sqs:ChangeMessageVisibility"],
-                            [Expr(self.h[src.id]["queue"] + ".arn")], snake(src.name + "_consume").title().replace("_", ""))
-            for item in self.h[src.id]["block"].body:
-                if getattr(item, "name", None) == "visibility_timeout_seconds":
-                    item.value = 180
-            if self.h[src.id].get("cmk") is not None:
-                self._statement(dst, ["kms:Decrypt"], [self.h[src.id]["cmk"]], snake(src.name + "_key").title().replace("_", ""))
+            self._statement(dst, ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes", "sqs:ChangeMessageVisibility"], [hs["arn"]], f"{src.name}_consume")
+            # AWS advises six times the function timeout.
+            hs["block"].set("visibility_timeout_seconds", 180)
             self.effect(rel, "event source mapping, visibility timeout raised to 180s")
         elif src.kind == "messaging.topic":
-            perm = self.m.resource("messaging", "aws_lambda_permission", f"{src.name}_{dst.name}")
-            perm.set("statement_id", "AllowExecutionFromSNS")
-            perm.set("action", "lambda:InvokeFunction")
-            perm.set("function_name", Expr(fn + ".function_name"))
-            perm.set("principal", "sns.amazonaws.com")
-            perm.set("source_arn", Expr(self.h[src.id]["topic"] + ".arn"))
+            if hs["fifo"]:
+                return self.unwired(rel, "a FIFO topic cannot call a Lambda function. Put a queue between them")
+            self._invoke_permission("messaging", src, dst, "sns.amazonaws.com", hs["arn"])
             sub = self.m.resource("messaging", "aws_sns_topic_subscription", f"{src.name}_{dst.name}")
-            sub.set("topic_arn", Expr(self.h[src.id]["topic"] + ".arn"))
+            sub.set("topic_arn", hs["arn"])
             sub.set("protocol", "lambda")
             sub.set("endpoint", Expr(fn + ".arn"))
-            self.effect(rel, "SNS subscription with invoke permission")
-        elif src.kind == "storage.object":
-            perm = self.m.resource("data", "aws_lambda_permission", f"{src.name}_{dst.name}")
-            perm.set("statement_id", "AllowExecutionFromS3")
-            perm.set("action", "lambda:InvokeFunction")
-            perm.set("function_name", Expr(fn + ".function_name"))
-            perm.set("principal", "s3.amazonaws.com")
-            perm.set("source_arn", Expr(self.h[src.id]["bucket"] + ".arn"))
-            self.bucket_notifications.setdefault(src.id, []).append((dst, rel))
-            self.h[f"perm:{src.id}:{dst.id}"]["addr"] = f"aws_lambda_permission.{perm.labels[1]}"
-            self._statement(dst, ["s3:GetObject"], [Expr(f"\"${{{self.h[src.id]['bucket']}.arn}}/*\"")], snake(src.name + "_read").title().replace("_", ""))
+            return self.effect(rel, "SNS subscription with invoke permission")
+        else:
+            first = self.bucket_notifications.setdefault(src.id, dst)
+            if first is not dst:
+                return self.unwired(rel, f'S3 sends each event to one function, and "{self.label(first)}" already receives them. Put a topic between them')
+            hs["notify_after"] = self._invoke_permission("data", src, dst, "s3.amazonaws.com", hs["arn"])
+            self._statement(dst, ["s3:GetObject"], [Expr(f"\"${{{hs['bucket']}.arn}}/*\"")], f"{src.name}_read")
             self.effect(rel, "S3 event notification on object created")
+        if hs.get("cmk") is not None:
+            self._statement(dst, ["kms:Decrypt"], [hs["cmk"]], f"{src.name}_key")
 
     def wire_subscribes(self, rel: Relation, src: Component, dst: Component) -> None:
+        topic, queue = self.h[src.id], self.h[dst.id]
+        if queue["fifo"] and not topic["fifo"]:
+            return self.unwired(rel, "a standard topic cannot deliver to a FIFO queue. Make both FIFO, or neither")
         sub = self.m.resource("messaging", "aws_sns_topic_subscription", f"{src.name}_{dst.name}")
-        sub.set("topic_arn", Expr(self.h[src.id]["topic"] + ".arn"))
+        sub.set("topic_arn", topic["arn"])
         sub.set("protocol", "sqs")
-        sub.set("endpoint", Expr(self.h[dst.id]["queue"] + ".arn"))
+        sub.set("endpoint", queue["arn"])
         sub.set("raw_message_delivery", True)
-        if self.h[dst.id].get("cmk_comp"):
-            # SNS must be able to use the queue's customer managed key.
-            self.key_services.setdefault(self.h[dst.id]["cmk_comp"], set()).add("sns.amazonaws.com")
+        self._key_service(dst, "sns.amazonaws.com")
         self.queue_policies.setdefault(dst.id, []).append(
             {
-                "Sid": snake(f"{src.name}_send").title().replace("_", ""),
+                "Sid": f"{src.name}_send",
                 "Effect": "Allow",
                 "Principal": {"Service": "sns.amazonaws.com"},
                 "Action": "sqs:SendMessage",
-                "Resource": Expr(self.h[dst.id]["queue"] + ".arn"),
-                "Condition": {"ArnEquals": {"aws:SourceArn": Expr(self.h[src.id]["topic"] + ".arn")}},
+                "Resource": queue["arn"],
+                "Condition": {"ArnEquals": {"aws:SourceArn": topic["arn"]}},
             }
         )
         self.effect(rel, "SNS to SQS subscription and queue policy")
@@ -1244,78 +1327,70 @@ class AwsGenerator(BaseGenerator):
     def wire_encrypts(self, rel: Relation, src: Component, dst: Component) -> None:
         key = self.h[dst.id]["arn"]
         hs = self.h[src.id]
+        if "cmk" in hs:
+            return self.unwired(rel, "it is already encrypted with another key")
         if src.kind == "storage.object":
-            sse: Block = hs["sse"]
-            sse.body = [i for i in sse.body if getattr(i, "name", None) != "sse_algorithm"]
-            sse.set("sse_algorithm", "aws:kms")
-            sse.set("kms_master_key_id", key)
+            hs["sse"].set("sse_algorithm", "aws:kms")
+            hs["sse"].set("kms_master_key_id", key)
             hs["sse_rule"].set("bucket_key_enabled", True)
         elif src.kind == "database.nosql":
             hs["sse"].set("kms_key_arn", key)
-        elif src.kind == "messaging.queue":
+        elif src.kind in ("messaging.queue", "messaging.topic"):
             blk: Block = hs["block"]
-            blk.body = [i for i in blk.body if getattr(i, "name", None) != "sqs_managed_sse_enabled"]
+            blk.body = [i for i in blk.body if getattr(i, "name", None) not in ("sqs_managed_sse_enabled", "kms_master_key_id")]
             blk.set("kms_master_key_id", Expr(f"aws_kms_key.{dst.name}.id"))
-        elif src.kind == "messaging.topic":
-            blk = hs["block"]
-            blk.body = [i for i in blk.body if getattr(i, "name", None) != "kms_master_key_id"]
-            blk.set("kms_master_key_id", Expr(f"aws_kms_key.{dst.name}.id"))
-        elif src.kind in ("database.sql", "security.secret"):
-            hs["block"].set("kms_key_id", key)
         else:
-            return self.unwired(rel, f"{src.kind} cannot use a customer managed key here")
+            hs["block"].set("kms_key_id", key)
         hs["cmk"] = key
         hs["cmk_comp"] = dst.id
         self.effect(rel, f"encrypted with {self.label(dst)}")
 
     def wire_origin(self, rel: Relation, src: Component, dst: Component) -> None:
+        if why := self._cannot_serve(dst):
+            return self.unwired(rel, why)
         hc = self.h[src.id]
-        if "dist" not in hc:
-            return
-        d: Block = hc["dist"]
-        origin_id = dst.name
+        patterns = [p for path in rel.paths for p in read_path(path).patterns()]
+        used = {b["pattern"] for b in hc["behaviours"]}
+        fresh = [p for p in dict.fromkeys(patterns) if p not in used]
+        if patterns and not fresh:
+            return self.unwired(rel, f'another origin already serves {", ".join(rel.paths)}')
         o = Block("origin")
         if dst.kind == "storage.object":
+            bucket = self.h[dst.id]["bucket"]
             oac = self.m.resource("edge", "aws_cloudfront_origin_access_control", f"{src.name}_{dst.name}")
-            oac.set("name", Expr(f'substr("${{var.name_prefix}}-{kebab(dst.label or dst.name)}", 0, 64)'))
+            oac.set("name", self.named(f"{self.slug(src)}-{self.slug(dst)}", 64))
             oac.set("origin_access_control_origin_type", "s3")
             oac.set("signing_behavior", "always")
             oac.set("signing_protocol", "sigv4")
-            o.set("domain_name", Expr(self.h[dst.id]["bucket"] + ".bucket_regional_domain_name"))
-            o.set("origin_id", origin_id)
+            o.set("domain_name", Expr(bucket + ".bucket_regional_domain_name"))
+            o.set("origin_id", dst.name)
             o.set("origin_access_control_id", Expr(f"aws_cloudfront_origin_access_control.{oac.labels[1]}.id"))
             self.bucket_policies.setdefault(dst.id, []).append(
                 {
-                    "Sid": "AllowCloudFront" + snake(src.name).title().replace("_", ""),
+                    "Sid": f"allow_cloud_front_{src.name}",
                     "Effect": "Allow",
                     "Principal": {"Service": "cloudfront.amazonaws.com"},
                     "Action": "s3:GetObject",
-                    "Resource": Expr(f"\"${{{self.h[dst.id]['bucket']}.arn}}/*\""),
+                    "Resource": Expr(f"\"${{{bucket}.arn}}/*\""),
                     "Condition": {"StringEquals": {"AWS:SourceArn": Expr(hc["addr"] + ".arn")}},
                 }
             )
-            cache = self._managed_policy("aws_cloudfront_cache_policy", "caching_optimized", "Managed-CachingOptimized")
-            kind = "s3"
-            if not any(getattr(i, "name", None) == "default_root_object" for i in d.body):
-                d.set("default_root_object", "index.html")
-        elif dst.kind == "edge.load_balancer":
+            # Any distribution of this account, because naming this one would make a dependency loop.
+            self._key_service(dst, "cloudfront.amazonaws.com", {"ArnLike": {
+                "AWS:SourceArn": Expr('"arn:${data.aws_partition.current.partition}:cloudfront::${data.aws_caller_identity.current.account_id}:distribution/*"')}})
+        else:
             hl = self.h[dst.id]
-            if not hl["public"]:
-                return self.unwired(rel, "CloudFront needs a public (internet-facing) load balancer")
-            o.set("domain_name", Expr(hl["lb"] + ".dns_name"))
-            o.set("origin_id", origin_id)
+            o.set("domain_name", self._lb_host(dst))
+            o.set("origin_id", dst.name)
             coc = o.block("custom_origin_config")
-            coc.set("http_port", 80)
-            coc.set("https_port", 443)
+            coc.set("http_port", 80 if hl["https"] else hl["front"])
+            coc.set("https_port", hl["front"] if hl["https"] else 443)
             coc.set("origin_protocol_policy", "https-only" if hl["https"] else "http-only")
             coc.set("origin_ssl_protocols", ["TLSv1.2"])
-            cache = self._managed_policy("aws_cloudfront_cache_policy", "caching_disabled", "Managed-CachingDisabled")
-            kind = "lb"
-        else:
-            return self.unwired(rel, f"CloudFront origin {dst.kind} is not supported")
         hc["origins"].append(o)
-        hc["behaviours"].append({"origin": origin_id, "path": rel.props.get("path"), "cache": cache, "kind": kind})
-        self.effect(rel, f"CloudFront origin {origin_id}")
+        for pattern in fresh or [None]:
+            hc["behaviours"].append({"origin": dst.name, "pattern": pattern, "rank": min((read_path(p).rank for p in rel.paths if pattern in read_path(p).patterns()), default=(0, "")), "kind": dst.kind})
+        self.effect(rel, f"CloudFront origin {dst.name}")
 
     def _managed_policy(self, dtype: str, name: str, policy_name: str) -> Expr:
         block, new = self.m.data("edge", dtype, name)
@@ -1324,249 +1399,251 @@ class AwsGenerator(BaseGenerator):
         return Expr(f"data.{dtype}.{name}.id")
 
     def wire_alias(self, rel: Relation, src: Component, dst: Component) -> None:
-        hz = self.h[src.id]
-        domain_name = _domain_in(rel.label)
-        record_name = Expr(f"{hz['zone']}.name") if hz["records"] == 0 and not domain_name else None
-        if record_name is None:
-            record_name = domain_name or Expr(f'"{kebab(dst.label or dst.name)}.${{{hz["zone"]}.name}}"')
-        hz["records"] += 1
+        hz, hd = self.h[src.id], self.h[dst.id]
+        if dst.kind == "edge.api_gateway":
+            return self.unwired(rel, "an API gateway needs a custom domain and certificate, which drawform does not generate")
+        wanted, zone = _domain_in(rel.label), hz["domain"]
+        if wanted and zone and wanted != zone and not wanted.endswith("." + zone):
+            return self.unwired(rel, f"{wanted} is not inside the zone {zone}")
+        name = "" if wanted == zone else wanted or ("" if "" not in hz["records"] else self.slug(dst))
+        if name in hz["records"]:
+            return self.unwired(rel, f"the zone already has a record for {wanted or name}")
+        hz["records"].add(name)
         rec = self.m.resource("edge", "aws_route53_record", f"{src.name}_{dst.name}")
         rec.set("zone_id", Expr(hz["zone"] + ".zone_id"))
-        rec.set("name", record_name)
+        rec.set("name", Expr(f"{hz['zone']}.name") if not name else wanted or Expr(f'"{name}.${{{hz["zone"]}.name}}"'))
         rec.set("type", "A")
-        if dst.kind == "edge.load_balancer":
-            al = rec.block("alias")
-            al.set("name", Expr(self.h[dst.id]["lb"] + ".dns_name"))
-            al.set("zone_id", Expr(self.h[dst.id]["lb"] + ".zone_id"))
-            al.set("evaluate_target_health", True)
-        elif dst.kind == "edge.cdn" and "addr" in self.h[dst.id]:
-            al = rec.block("alias")
-            al.set("name", Expr(self.h[dst.id]["addr"] + ".domain_name"))
-            al.set("zone_id", Expr(self.h[dst.id]["addr"] + ".hosted_zone_id"))
-            al.set("evaluate_target_health", False)
-            self.warn("cdn-domain", f'"{self.label(dst)}" needs an ACM certificate and an alias for this domain before CloudFront serves it', dst)
-        elif dst.kind == "compute.vm" and "instance" in self.h[dst.id]:
+        if dst.kind == "compute.vm" and "instance" in hd:
             rec.set("ttl", 300)
-            public = self._public_ingress(dst)
-            rec.set("records", [Expr(self.h[dst.id]["instance"] + (".public_ip" if public else ".private_ip"))])
+            rec.set("records", [Expr(hd["instance"] + (".public_ip" if hd["public_ip"] else ".private_ip"))])
+            if not hd["public_ip"]:
+                self.warn("not-public", f'"{self.label(dst)}" has no public IP, so its DNS record holds the private address and only works inside the VPC', dst)
+        elif dst.kind in ("edge.load_balancer", "edge.cdn"):
+            cdn = dst.kind == "edge.cdn"
+            target = hd["addr"] if cdn else hd["lb"]
+            al = rec.block("alias")
+            al.set("name", Expr(target + (".domain_name" if cdn else ".dns_name")))
+            al.set("zone_id", Expr(target + (".hosted_zone_id" if cdn else ".zone_id")))
+            al.set("evaluate_target_health", not cdn)
+            if cdn:
+                self.warn("cdn-domain", f'"{self.label(dst)}" needs an ACM certificate and an alias for this domain before CloudFront serves it', dst)
         else:
-            self.m.sections["edge"].remove(rec)
-            return self.unwired(rel, f"DNS records for {dst.kind} need a custom domain setup that is not generated")
+            self.m.drop("edge", rec)
+            return self.unwired(rel, f"DNS records for {KINDS[dst.kind].title} are not generated")
         self.effect(rel, "Route 53 A record")
 
     # ----------------------------------------------------------------- finish
 
     def finish(self) -> None:
         self._private_routes()
-        for key_id, services in sorted(self.key_services.items()):
-            key: Block = self.h[key_id]["block"]
-            self._partition()
-            ident, new = self.m.data("iam", "aws_caller_identity", "current")
-            statements: list[dict[str, Any]] = [
-                {
-                    "Sid": "AccountAdministration",
-                    "Effect": "Allow",
-                    "Principal": {"AWS": Expr('"arn:${data.aws_partition.current.partition}:iam::${data.aws_caller_identity.current.account_id}:root"')},
-                    "Action": "kms:*",
-                    "Resource": "*",
-                }
-            ]
-            for service in sorted(services):
-                statements.append(
-                    {
-                        "Sid": "Allow" + snake(service.split(".")[0]).title().replace("_", ""),
-                        "Effect": "Allow",
-                        "Principal": {"Service": service},
-                        "Action": ["kms:GenerateDataKey*", "kms:Decrypt"],
-                        "Resource": "*",
-                    }
-                )
-            key.set("policy", jsonencode({"Version": "2012-10-17", "Statement": statements}))
-            _ = (ident, new)
+        self._check_ways_out()
         self._finish_load_balancers()
         self._finish_cdn()
-        for cid, statements in self.policies.items():
-            c = self.arch.get(cid)
-            role = self.principal_roles.get(cid)
-            if c is None or role is None:
-                continue
-            pol = self.m.resource("iam", "aws_iam_role_policy", f"{c.name}_access", c)
-            pol.set("name", "access")
-            pol.set("role", role)
-            pol.set("policy", jsonencode({"Version": "2012-10-17", "Statement": _merge_statements(statements)}))
-        for cid, statements in self.bucket_policies.items():
-            c = self.arch.get(cid)
-            bp = self.m.resource("data", "aws_s3_bucket_policy", c.name, c)
-            bp.set("bucket", Expr(self.h[cid]["bucket"] + ".id"))
-            bp.set("policy", jsonencode({"Version": "2012-10-17", "Statement": statements}))
-            bp.set("depends_on", [Expr(self.h[cid]["pab"])])
-        for cid, statements in self.queue_policies.items():
-            c = self.arch.get(cid)
-            qp = self.m.resource("messaging", "aws_sqs_queue_policy", c.name, c)
-            qp.set("queue_url", Expr(self.h[cid]["queue"] + ".id"))
-            qp.set("policy", jsonencode({"Version": "2012-10-17", "Statement": statements}))
-        for cid, targets in self.bucket_notifications.items():
+        self._finish_policies()
+        for cid, fn in self.bucket_notifications.items():
             c = self.arch.get(cid)
             n = self.m.resource("data", "aws_s3_bucket_notification", c.name, c)
             n.set("bucket", Expr(self.h[cid]["bucket"] + ".id"))
-            deps = []
-            for fn_comp, _rel in targets:
-                lf = n.block("lambda_function")
-                lf.set("lambda_function_arn", Expr(self.h[fn_comp.id]["function"] + ".arn"))
-                lf.set("events", ["s3:ObjectCreated:*"])
-                deps.append(Expr(self.h[f"perm:{cid}:{fn_comp.id}"]["addr"]))
-            n.set("depends_on", deps)
+            lf = n.block("lambda_function")
+            lf.set("lambda_function_arn", Expr(self.h[fn.id]["function"] + ".arn"))
+            lf.set("events", ["s3:ObjectCreated:*"])
+            n.set("depends_on", [Expr(self.h[cid]["notify_after"])])
+        for c in self.of("edge.api_gateway"):
+            if c.id not in self.skipped and not self.h[c.id]["routes"]:
+                self.warn("api-without-routes", f'"{self.label(c)}" has no targets, so it answers every request with 404', c)
         for c in self.of("compute.container_service"):
             h = self.h[c.id]
             if "container" not in h:
                 continue
-            td: Block = h["task_def"]
-            container = dict(h["container"])
-            if not container["environment"]:
-                container.pop("environment")
-            td.body.insert(1, Attr("container_definitions", jsonencode([container])))
-            svc: Block = h["service"]
-            if any(isinstance(b, Block) and b.type == "load_balancer" for b in svc.body):
-                svc.set("health_check_grace_period_seconds", 60)
+            container = {k: v for k, v in h["container"].items() if v != []}
+            h["task_def"].body.insert(1, Attr("container_definitions", jsonencode([container])))
+            if "after" in h:
+                h["service"].set("health_check_grace_period_seconds", 60)
+                h["service"].set("depends_on", [Expr(a) for a in dict.fromkeys(h["after"])])
         for c in self.of("compute.function"):
             h = self.h[c.id]
             if "env" in h and not h["env"]:
                 h["fn_block"].body.remove(h["env_block"])
 
+    def _finish_policies(self) -> None:
+        for key_id, services in sorted(self.key_services.items()):
+            self._partition()
+            self.m.data("iam", "aws_caller_identity", "current")
+            root = Expr('"arn:${data.aws_partition.current.partition}:iam::${data.aws_caller_identity.current.account_id}:root"')
+            statements: list[dict[str, Any]] = [{"Sid": "AccountAdministration", "Effect": "Allow", "Principal": {"AWS": root}, "Action": "kms:*", "Resource": "*"}]
+            for service, condition in sorted(services.items()):
+                statement = {
+                    "Sid": "allow_" + service.split(".")[0],
+                    "Effect": "Allow",
+                    "Principal": {"Service": service},
+                    "Action": ["kms:GenerateDataKey*", "kms:Decrypt"],
+                    "Resource": "*",
+                }
+                statements.append(statement | ({"Condition": condition} if condition else {}))
+            self.h[key_id]["block"].set("policy", _policy(statements))
+        for cid, statements in self.policies.items():
+            c, role = self.arch.get(cid), self.principal_roles[cid]
+            pol = self.m.resource("iam", "aws_iam_role_policy", f"{c.name}_access", c)
+            pol.set("name", "access")
+            pol.set("role", role)
+            pol.set("policy", _policy(_merge_statements(statements)))
+        for cid, statements in self.bucket_policies.items():
+            c = self.arch.get(cid)
+            bp = self.m.resource("data", "aws_s3_bucket_policy", c.name, c)
+            bp.set("bucket", Expr(self.h[cid]["bucket"] + ".id"))
+            bp.set("policy", _policy(statements))
+            bp.set("depends_on", [Expr(self.h[cid]["pab"])])
+        for cid, statements in self.queue_policies.items():
+            c = self.arch.get(cid)
+            qp = self.m.resource("messaging", "aws_sqs_queue_policy", c.name, c)
+            qp.set("queue_url", Expr(self.h[cid]["queue"] + ".id"))
+            qp.set("policy", _policy(statements))
+
     def _finish_load_balancers(self) -> None:
         for c in self.of("edge.load_balancer"):
-            hl = self.h.get(c.id)
-            if not hl or "lb" not in hl:
+            hl = self.h[c.id]
+            if c.id in self.skipped:
                 continue
-            targets = self.lb_targets.get(c.id, [])
-            if not targets:
+            if not hl["pools"]:
                 self.warn("lb-without-targets", f'"{self.label(c)}" has no targets, so no listener was generated', c)
                 continue
-            defaults = [t for t in targets if not t["path"]] or [targets[0]]
-            ruled = [t for t in targets if t["path"] and t not in defaults]
-            network = hl["network"]
-            ports = [(443, "HTTPS")] if hl["https"] else []
-            ports.append((80, "HTTP") if not network else (defaults[0]["port"], "TCP"))
-            self._lb_ingress(c, [p for p, _ in ports])
-            for port, proto in ports:
-                suffix = proto.lower()
-                ls = self.m.resource("edge", "aws_lb_listener", f"{c.name}_{suffix}", c)
-                ls.set("load_balancer_arn", Expr(hl["lb"] + ".arn"))
-                ls.set("port", port)
-                ls.set("protocol", proto)
-                if proto == "HTTPS":
-                    ls.set("ssl_policy", "ELBSecurityPolicy-TLS13-1-2-2021-06")
-                    ls.set("certificate_arn", self.m.variable(f"{c.name}_certificate_arn", "string", f"ACM certificate ARN for {self.label(c)}.", has_default=False))
-                da = ls.block("default_action")
-                if proto == "HTTP" and hl["https"]:
-                    da.set("type", "redirect")
-                    rd = da.block("redirect")
-                    rd.set("port", "443")
-                    rd.set("protocol", "HTTPS")
-                    rd.set("status_code", "HTTP_301")
-                    continue
-                da.set("type", "forward")
-                if len(defaults) == 1:
-                    da.set("target_group_arn", Expr(defaults[0]["tg"] + ".arn"))
+            everything = [p for p in hl["pools"].values() if not p["paths"]]
+            by_port: dict[int, list[dict[str, Any]]] = {}
+            for pool in everything:
+                by_port.setdefault(pool["port"], []).append(pool)
+            main = by_port.pop(hl["main_port"], [])
+            listeners = [(hl["front"], main)]
+            taken = {hl["front"], 80} if hl["https"] else {hl["front"]}
+            for port, pools in sorted(by_port.items()):
+                if port in taken:
+                    self.warn("shared-listener", f'"{self.label(c)}" already listens on port {port}, so "{self.label(pools[0]["target"])}" shares its main listener', c)
+                    main.extend(pools)
                 else:
-                    fw = da.block("forward")
-                    for t in defaults:
-                        tgb = fw.block("target_group")
-                        tgb.set("arn", Expr(t["tg"] + ".arn"))
-                        tgb.set("weight", 1)
-                listener_addr = f"aws_lb_listener.{ls.labels[1]}"
-                hl.setdefault("listeners", []).append(listener_addr)
-                for i, t in enumerate(ruled):
-                    if network:
-                        break
-                    rule = self.m.resource("edge", "aws_lb_listener_rule", f"{c.name}_{suffix}_{t['target'].name}")
-                    rule.set("listener_arn", Expr(listener_addr + ".arn"))
-                    rule.set("priority", 100 + i)
-                    act = rule.block("action")
-                    act.set("type", "forward")
-                    act.set("target_group_arn", Expr(t["tg"] + ".arn"))
-                    cond = rule.block("condition")
-                    cond.block("path_pattern").set("values", [t["path"]])
-            for svc in hl.get("ecs_services", []):
-                svc.set("depends_on", [Expr(addr) for addr in hl.get("listeners", [])])
-            if hl.get("listener_addr") and hl.get("listeners") and hl["listener_addr"] not in hl["listeners"]:
-                # The API gateway VPC link integrates with the first forwarding listener.
-                for block in self.m.sections["edge"]:
-                    if isinstance(block, Block) and block.labels and block.labels[0] == "aws_apigatewayv2_integration":
-                        for item in block.body:
-                            if getattr(item, "name", None) == "integration_uri" and isinstance(item.value, Expr) and item.value.text == hl["listener_addr"] + ".arn":
-                                item.value = Expr(hl["listeners"][0] + ".arn")
+                    listeners.append((port, pools))
+                    self.info("extra-listener", f'"{self.label(c)}" also listens on port {port}, for "{self.label(pools[0]["target"])}"', c)
+            for i, (port, pools) in enumerate(listeners):
+                self._listener(c, port, pools, main=i == 0)
+            if hl["https"] and hl["front"] != 80 and hl["open_to"] != "cloudfront":
+                ls = self._new_listener(c, f"{c.name}_http", 80, "HTTP")
+                da = ls.block("default_action")
+                da.set("type", "redirect")
+                rd = da.block("redirect")
+                rd.set("port", str(hl["front"]))
+                rd.set("protocol", "HTTPS")
+                rd.set("status_code", "HTTP_301")
+            if hl["open_to"] == "cloudfront":
+                self.info("cdn-only", f'"{self.label(c)}" is only reached through CloudFront, so its security group accepts only CloudFront origin traffic', c)
 
-    def _lb_ingress(self, c: Component, ports: list[int]) -> None:
-        """Security group rules for a load balancer, on the ports it listens on."""
+    def _new_listener(self, c: Component, name: str, port: int, protocol: str) -> Block:
         hl = self.h[c.id]
-        sg = hl["sg"]
-        name = sg.split(".", 1)[1]
-        for port in ports:
-            if hl["mode"] == "cdn":
-                pl, new = self.m.data("network", "aws_ec2_managed_prefix_list", "cloudfront")
-                if new:
-                    pl.set("name", "com.amazonaws.global.cloudfront.origin-facing")
-                rule = self.m.resource("network", "aws_vpc_security_group_ingress_rule", f"{name}_from_cloudfront_{port}")
-                rule.set("security_group_id", Expr(sg + ".id"))
-                rule.set("description", "CloudFront origin-facing servers only")
-                rule.set("ip_protocol", "tcp")
-                rule.set("from_port", port)
-                rule.set("to_port", port)
-                rule.set("prefix_list_id", Expr("data.aws_ec2_managed_prefix_list.cloudfront.id"))
-            elif hl["mode"] == "public":
-                self.allow(c, port, cidr="0.0.0.0/0", why="Public traffic")
-            else:
-                rule = self.m.resource("network", "aws_vpc_security_group_ingress_rule", f"{name}_from_vpc_{port}")
-                rule.set("security_group_id", Expr(sg + ".id"))
-                rule.set("description", "Traffic from inside the VPC")
-                rule.set("ip_protocol", "tcp")
-                rule.set("from_port", port)
-                rule.set("to_port", port)
-                rule.set("cidr_ipv4", Expr(self.h[hl["vpc"].id]["vpc"] + ".cidr_block"))
-            for link_sg, api in hl["link_sgs"]:
-                self.allow(c, port, source_sg=link_sg, why=f"{self.label(api)} VPC link")
-        if hl["mode"] == "cdn":
-            self.info("cdn-only", f'"{self.label(c)}" is only reached through CloudFront, so its security group accepts only CloudFront origin traffic', c)
+        ls = self.m.resource("edge", "aws_lb_listener", name, c)
+        ls.set("load_balancer_arn", Expr(hl["lb"] + ".arn"))
+        ls.set("port", port)
+        ls.set("protocol", protocol)
+        why = {"cloudfront": "CloudFront origin-facing servers only", "internet": "Public traffic", "vpc": "Traffic from inside the VPC"}[hl["open_to"]]
+        self.allow(c, port, hl["open_to"], why)
+        for sg, label in hl["link_sgs"]:
+            self.allow(c, port, sg, label)
+        return ls
+
+    def _listener(self, c: Component, port: int, pools: list[dict[str, Any]], main: bool) -> None:
+        """One listener, and on the main one a rule for every path."""
+        hl = self.h[c.id]
+        scheme = "tcp" if hl["network"] else "https" if hl["https"] else "http"
+        ls = self._new_listener(c, hl["listener"].split(".")[1] if main else f"{c.name}_{scheme}_{port}", port, scheme.upper())
+        address = f"aws_lb_listener.{ls.labels[1]}"
+        if scheme == "https":
+            ls.set("ssl_policy", "ELBSecurityPolicy-TLS13-1-2-2021-06")
+            ls.set("certificate_arn", self.m.variable(f"{c.name}_certificate_arn", "string", f"ACM certificate ARN for {self.label(c)}.", has_default=False))
+        da = ls.block("default_action")
+        da.set("type", "forward" if pools else "fixed-response")
+        if not pools:
+            fixed = da.block("fixed_response")
+            fixed.set("content_type", "text/plain")
+            fixed.set("message_body", "Not found")
+            fixed.set("status_code", "404")
+        elif len(pools) == 1:
+            da.set("target_group_arn", Expr(pools[0]["tg"] + ".arn"))
+        else:
+            fw = da.block("forward")
+            for pool in pools:
+                tgb = fw.block("target_group")
+                tgb.set("arn", Expr(pool["tg"] + ".arn"))
+                tgb.set("weight", 1)
+        for pool in pools:
+            for waiting in pool["waiting"]:
+                waiting.append(address)
+        ruled = [(path, pool) for pool in hl["pools"].values() for path in pool["paths"]] if main else []
+        for i, (path, pool) in enumerate(sorted(ruled, key=lambda r: r[0].rank)):
+            rule = self.m.resource("edge", "aws_lb_listener_rule", f"{c.name}_{scheme}_{pool['target'].name}")
+            rule.set("listener_arn", Expr(address + ".arn"))
+            rule.set("priority", 100 + i)
+            act = rule.block("action")
+            act.set("type", "forward")
+            act.set("target_group_arn", Expr(pool["tg"] + ".arn"))
+            rule.block("condition").block("path_pattern").set("values", path.patterns())
+            for waiting in pool["waiting"]:
+                waiting.append(f"aws_lb_listener_rule.{rule.labels[1]}")
 
     def _finish_cdn(self) -> None:
         for c in self.of("edge.cdn"):
-            hc = self.h.get(c.id)
-            if not hc or "dist" not in hc:
+            if c.id in self.skipped:
                 continue
+            hc = self.h[c.id]
             d: Block = hc["dist"]
-            if not hc["origins"]:
-                self.error("cdn-without-origin", f'"{self.label(c)}" has no origin that could be generated', c)
-                self.m.sections["edge"].remove(d)
-                continue
             for o in hc["origins"]:
                 d.add(o)
-            behaviours = hc["behaviours"]
-            default = next((b for b in behaviours if not b["path"]), behaviours[0])
-            dcb = d.block("default_cache_behavior")
-            _behaviour(dcb, default, self)
-            for b in behaviours:
-                if b is default:
-                    continue
+            # Files before apps, so the default does not depend on drawing order.
+            plain = sorted((b for b in hc["behaviours"] if not b["pattern"]), key=lambda b: (b["kind"] != "storage.object", b["origin"]))
+            ruled = sorted((b for b in hc["behaviours"] if b["pattern"]), key=lambda b: (b["rank"], b["pattern"]))
+            default = plain[0] if plain else ruled[-1]
+            if not plain:
+                self.info("cdn-default", f'Every origin of "{self.label(c)}" has a path, so other requests go to {default["origin"]}', c)
+            for b in plain[1:]:
+                b["pattern"] = f"/{b['origin']}/*"
+                self.warn("route-path", f'"{self.label(c)}" has several origins without paths, so {b["origin"]} serves {b["pattern"]}. Put the path on the connector label', c)
+            if default["kind"] == "storage.object":
+                d.body.insert(4, Attr("default_root_object", "index.html"))
+            self._behaviour(d.block("default_cache_behavior"), default)
+            for b in ruled + plain[1:]:
                 ocb = d.block("ordered_cache_behavior")
-                ocb.set("path_pattern", b["path"] or f"/{b['origin']}/*")
-                _behaviour(ocb, b, self)
+                ocb.set("path_pattern", b["pattern"])
+                self._behaviour(ocb, b)
             geo = d.block("restrictions").block("geo_restriction")
             geo.set("restriction_type", "none")
             d.block("viewer_certificate").set("cloudfront_default_certificate", True)
 
+    def _behaviour(self, block: Block, b: dict[str, Any]) -> None:
+        files = b["kind"] == "storage.object"
+        block.set("target_origin_id", b["origin"])
+        block.set("viewer_protocol_policy", "redirect-to-https")
+        block.set("allowed_methods", ["GET", "HEAD"] if files else ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"])
+        if not files:
+            block.set("origin_request_policy_id", self._managed_policy("aws_cloudfront_origin_request_policy", "all_viewer", "Managed-AllViewer"))
+        block.set("cached_methods", ["GET", "HEAD"])
+        cache = ("caching_optimized", "Managed-CachingOptimized") if files else ("caching_disabled", "Managed-CachingDisabled")
+        block.set("cache_policy_id", self._managed_policy("aws_cloudfront_cache_policy", *cache))
+        block.set("compress", True)
 
-def _behaviour(block: Block, b: dict[str, Any], gen: AwsGenerator) -> None:
-    block.set("target_origin_id", b["origin"])
-    block.set("viewer_protocol_policy", "redirect-to-https")
-    if b["kind"] == "lb":
-        block.set("allowed_methods", ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"])
-        block.set("origin_request_policy_id", gen._managed_policy("aws_cloudfront_origin_request_policy", "all_viewer", "Managed-AllViewer"))
-    else:
-        block.set("allowed_methods", ["GET", "HEAD"])
-    block.set("cached_methods", ["GET", "HEAD"])
-    block.set("cache_policy_id", b["cache"])
-    block.set("compress", True)
+
+def _ids(subnets: list[dict[str, Any]]) -> list[Expr]:
+    return [Expr(s["subnet"] + ".id") for s in subnets]
+
+
+def _plain(text: str) -> str:
+    """Text for a security group, where AWS accepts only a few characters."""
+    ascii_text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
+    return " ".join(re.sub(r"[^A-Za-z0-9 ._:/()#,@\[\]+=&;{}!$*-]", " ", ascii_text).split())[:255]
+
+
+FARGATE = {256: (512, 1024, 2048), 512: range(1024, 4097, 1024), 1024: range(2048, 8193, 1024), 2048: range(4096, 16385, 1024),
+           4096: range(8192, 30721, 1024), 8192: range(16384, 61441, 4096), 16384: range(32768, 122881, 8192)}
+
+
+def _fargate(vcpu: float, memory: int) -> tuple[int, int]:
+    """The smallest CPU and memory pair Fargate offers that covers the request."""
+    pairs = ((cpu, mb) for cpu, sizes in FARGATE.items() for mb in sizes if cpu >= vcpu * 1024 and mb >= memory)
+    return next(pairs, (16384, 122880))
 
 
 def _stem(subnet: dict[str, Any]) -> str:
@@ -1576,19 +1653,25 @@ def _stem(subnet: dict[str, Any]) -> str:
 
 
 def _merge_statements(statements: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    out: list[dict[str, Any]] = []
-    seen: dict[str, dict[str, Any]] = {}
+    """Join statements about the same resources, so each resource appears once."""
+    out: dict[str, dict[str, Any]] = {}
     for st in statements:
-        sid = st["Sid"]
-        if sid in seen:
-            for a in st["Action"]:
-                if a not in seen[sid]["Action"]:
-                    seen[sid]["Action"].append(a)
-            continue
-        copy = {"Sid": sid, "Effect": st["Effect"], "Action": list(st["Action"]), "Resource": st["Resource"]}
-        seen[sid] = copy
-        out.append(copy)
-    return out
+        first = out.setdefault(repr(st["Resource"]), {**st, "Action": []})
+        first["Action"] += [a for a in st["Action"] if a not in first["Action"]]
+    return list(out.values())
+
+
+def _policy(statements: list[dict[str, Any]]) -> Expr:
+    """A policy document. Statement ids may only hold letters and digits, and must differ."""
+    taken: set[str] = set()
+    for st in statements:
+        base = sid = "".join(w[:1].upper() + w[1:] for w in st["Sid"].split("_"))[:100]
+        n = 2
+        while sid in taken:
+            sid, n = f"{base}x{n}", n + 1
+        taken.add(sid)
+        st["Sid"] = sid
+    return jsonencode({"Version": "2012-10-17", "Statement": statements})
 
 
 def _domain_in(text: str) -> Optional[str]:

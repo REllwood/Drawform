@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Optional
+from typing import Callable, Optional
 
 # ---------------------------------------------------------------------------
 # Kinds
@@ -560,10 +560,10 @@ def label_hints(text: str) -> dict[str, str]:
         hints["engine"] = engine
     if port := port_in(text):
         hints["port"] = str(port)
-    if "public" in words or "internet facing" in " ".join(words):
-        hints["public"] = "true"
-    elif "private" in words or "internal" in words:
-        hints["public"] = "false"
+    # The first word wins: "Private subnet (no public access)" is private.
+    exposure = next((w for w in words if w in ("public", "private", "internal")), None)
+    if exposure or "internet facing" in " ".join(words):
+        hints["public"] = "false" if exposure in ("private", "internal") else "true"
     if "fifo" in words:
         hints["fifo"] = "true"
     if "https" in words:
@@ -643,6 +643,47 @@ def normalise_data(data: dict[str, str]) -> tuple[dict[str, str], dict[str, str]
         else:
             unknown.append(key)
     return props, passthrough, unknown
+
+
+_QUANTITY = re.compile(r"^(\d+(?:\.\d+)?)\s*(m|mb|mi|mib|g|gb|gi|gib|t|tb|ti|tib)?$", re.IGNORECASE)
+_IN_MB = {"m": 1, "g": 1024, "t": 1024 * 1024}
+_YES, _NO = {"1", "true", "yes", "y", "on"}, {"0", "false", "no", "n", "off"}
+_DOMAIN = re.compile(r"^(?=.{4,253}$)(?:[a-z0-9_](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$")
+
+
+def _megabytes(value: str, bare: Callable[[float], str]) -> int:
+    """A quantity in MB, or 0. `bare` names the unit of a number without one."""
+    m = _QUANTITY.match(value)
+    return round(float(m.group(1)) * _IN_MB[(m.group(2) or bare(float(m.group(1))))[0].lower()]) if m else 0
+
+
+def check_value(key: str, value: str) -> Optional[str]:
+    """One option in its standard form, or None when the value makes no sense."""
+    if key in ("fifo", "multi_az", "public", "skip"):
+        low = value.lower()
+        return "true" if low in _YES else "false" if low in _NO else None
+    if key in ("port", "min", "max", "count"):
+        low, high = (1, 65535) if key == "port" else (0, 1000)
+        return str(int(value)) if re.fullmatch(r"\d{1,6}", value) and low <= int(value) <= high else None
+    if key == "memory":
+        # A bare 512 is MB, and a bare 2 can only be GB.
+        mb = _megabytes(value, lambda n: "m" if n >= 64 else "g")
+        return str(mb) if mb else None
+    if key == "storage_gb":
+        mb = _megabytes(value, lambda n: "g")
+        return str(max(1, -(-mb // 1024))) if mb else None
+    if key == "cpu":
+        m = re.fullmatch(r"(\d+(?:\.\d+)?)\s*(?:v?cpus?)?", value, re.IGNORECASE)
+        cpu = float(m.group(1)) if m else 0
+        return f"{cpu / 1024 if cpu >= 64 else cpu:g}" if cpu else None
+    if key == "domain":
+        domain = re.sub(r"^[a-z]+://", "", value.lower()).strip("/. ")
+        return domain if _DOMAIN.match(domain) else None
+    if key == "health_path":
+        return "/" + value.lstrip("/") if not re.search(r"\s", value) else None
+    if key in ("image", "size", "engine_version", "hash_key"):
+        return value if re.fullmatch(r"[\w.:/@+-]+", value) else None
+    return value
 
 
 def resolve_service(value: str) -> Optional[Phrase]:

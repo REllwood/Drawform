@@ -37,10 +37,14 @@ _GEOMETRY_WORDS = {"block", "shape", "default", "square", "rect", "rectangle", "
 class Classification:
     kind: Optional[str] = None
     cloud: Optional[str] = None
+    cloud_from: str = ""
+    """What named the cloud: "data", "icon" or "label"."""
     variant: Optional[str] = None
     confidence: float = 0.0
     evidence: list[str] = field(default_factory=list)
     props: dict[str, str] = field(default_factory=dict)
+    given: set[str] = field(default_factory=set)
+    """Options that came from shape data."""
     passthrough: dict[str, str] = field(default_factory=dict)
     unknown_keys: list[str] = field(default_factory=list)
     skip: bool = False
@@ -200,6 +204,16 @@ def classify(shape: Shape) -> Classification:
     result = Classification(props={}, passthrough=passthrough, unknown_keys=unknown)
     hints = catalog.label_hints(shape.text)
     region_cloud = hints.pop("region_cloud", None)
+    for key in list(props):
+        if not props[key]:
+            del props[key]
+            continue
+        checked = catalog.check_value(key, props[key])
+        if checked is None:
+            result.errors.append(f'shape data {key} "{props.pop(key)}" is not a usable value')
+        else:
+            props[key] = checked
+    result.given = set(props)
     result.props = {**hints, **props}
     used = sorted(k for k in shape.data if k not in unknown)
     if used:
@@ -305,14 +319,11 @@ def classify(shape: Shape) -> Classification:
     result.kind = chosen.kind
     result.variant = props.get("variant") or chosen.variant
     result.confidence = chosen.score
-    cloud = explicit_cloud or chosen.cloud
-    if cloud is None and len(class_clouds) == 1:
-        cloud = next(iter(class_clouds))
-        result.evidence.append(f"icon library is {cloud}")
-    if cloud is None and region_cloud and chosen.kind != "actor.user":
-        cloud = region_cloud
+    result.cloud = explicit_cloud or chosen.cloud
+    result.cloud_from = "data" if explicit_cloud else ("icon" if chosen.source == "class" else "label") if chosen.cloud else ""
+    if result.cloud is None and region_cloud and chosen.kind != "actor.user":
+        result.cloud, result.cloud_from = region_cloud, "label"
         result.evidence.append(f"label has a {region_cloud} region code")
     if explicit_cloud:
         result.evidence.append(f"shape data cloud={props['cloud']}")
-    result.cloud = cloud
     return result

@@ -5,13 +5,13 @@
     "aws"
   ],
   "summary": {
-    "infos": 2,
-    "lines_applied": 27,
-    "lines_unsupported": 1,
+    "infos": 4,
+    "lines_applied": 26,
+    "lines_unsupported": 2,
     "shapes_actor": 1,
     "shapes_resource": 24,
     "shapes_scope": 1,
-    "warnings": 2
+    "warnings": 3
   },
   "shapes": [
     {
@@ -357,8 +357,7 @@
         "shape \"ArchAmazonSimpleQueueServiceAWS2024\" is \"simple queue service\""
       ],
       "addresses": [
-        "aws_sqs_queue.jobs",
-        "aws_sqs_queue_policy.jobs"
+        "aws_sqs_queue.jobs"
       ]
     },
     {
@@ -518,7 +517,7 @@
       "verb": "ingress",
       "direction": "as drawn",
       "effects": [
-        "security group open to the internet on port 22"
+        "public IP, and the security group is open to the internet on port 22"
       ],
       "evidence": [
         "\"Users\" ingress \"Bastion\" (as drawn)"
@@ -616,7 +615,7 @@
       "verb": "pulls",
       "direction": "as drawn",
       "effects": [
-        "task pulls its image from the repository (execution role has ECR read access)"
+        "the execution role may pull from the repository"
       ],
       "evidence": [
         "\"Checkout\" pulls \"Images\" (as drawn)"
@@ -780,14 +779,13 @@
       "line_id": "l21",
       "source_id": "alerts",
       "target_id": "jobs",
-      "status": "applied",
+      "status": "unsupported",
       "verb": "subscribes",
       "direction": "as drawn",
-      "effects": [
-        "SNS to SQS subscription and queue policy"
-      ],
+      "effects": [],
       "evidence": [
-        "\"Alerts\" subscribes \"Jobs\" (as drawn)"
+        "\"Alerts\" subscribes \"Jobs\" (as drawn)",
+        "a standard topic cannot deliver to a FIFO queue. Make both FIFO, or neither"
       ]
     },
     {
@@ -856,7 +854,7 @@
       "effects": [],
       "evidence": [
         "\"Zone\" alias \"Public API\" (as drawn)",
-        "DNS records for edge.api_gateway need a custom domain setup that is not generated"
+        "an API gateway needs a custom domain and certificate, which drawform does not generate"
       ]
     },
     {
@@ -875,6 +873,20 @@
     }
   ],
   "findings": [
+    {
+      "level": "info",
+      "code": "placeholder-image",
+      "message": "\"Bastion\" starts plain Amazon Linux 2023 with nothing listening. Set shape data image=ami-... or install your software",
+      "shape_id": "bastion",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "public-endpoint",
+      "message": "\"Platform\": the Kubernetes API is reachable from the internet and protected by IAM. Limit it with tf.vpc_config.public_access_cidrs",
+      "shape_id": "eks",
+      "page_id": "p1"
+    },
     {
       "level": "info",
       "code": "function-stub",
@@ -899,7 +911,14 @@
     {
       "level": "warning",
       "code": "unsupported-connection",
-      "message": "Connector \"Zone\" alias \"Public API\" was not wired: DNS records for edge.api_gateway need a custom domain setup that is not generated",
+      "message": "Connector \"Alerts\" subscribes \"Jobs\" was not wired: a standard topic cannot deliver to a FIFO queue. Make both FIFO, or neither",
+      "shape_id": null,
+      "page_id": null
+    },
+    {
+      "level": "warning",
+      "code": "unsupported-connection",
+      "message": "Connector \"Zone\" alias \"Public API\" was not wired: an API gateway needs a custom domain and certificate, which drawform does not generate",
       "shape_id": null,
       "page_id": null
     }

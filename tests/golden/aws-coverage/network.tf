@@ -223,11 +223,11 @@ resource "aws_vpc_security_group_ingress_rule" "checkout_from_internal_nlb_8080"
 }
 
 resource "aws_security_group" "public_api_vpc_link" {
-  name        = "${var.name_prefix}-public-api"
+  name        = "${var.name_prefix}-public-api-vpc-link"
   description = "Traffic rules for Public API"
   vpc_id      = aws_vpc.core.id
   tags = {
-    Name = "${var.name_prefix}-public-api"
+    Name = "${var.name_prefix}-public-api-vpc-link"
   }
 }
 

@@ -17,6 +17,10 @@ resource "aws_instance" "web_server" {
   tags = {
     Name = "${var.name_prefix}-web-server"
   }
+
+  lifecycle {
+    ignore_changes = [ami]
+  }
 }
 
 data "aws_ami" "al2023_x86_64" {

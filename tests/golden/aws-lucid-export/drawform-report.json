@@ -5,11 +5,11 @@
     "aws"
   ],
   "summary": {
-    "infos": 1,
+    "infos": 2,
     "lines_applied": 6,
     "shapes_actor": 1,
     "shapes_resource": 9,
-    "warnings": 2
+    "warnings": 3
   },
   "shapes": [
     {
@@ -187,7 +187,7 @@
       "page_id": "0_0",
       "status": "actor",
       "kind": "actor.user",
-      "cloud": "aws",
+      "cloud": null,
       "variant": null,
       "confidence": 0.98,
       "evidence": [
@@ -287,8 +287,15 @@
     {
       "level": "warning",
       "code": "added-subnet",
-      "message": "\"Amazon RDS\" must span two availability zones but the diagram shows one, so a second private subnet was added",
+      "message": "\"Amazon RDS\" must span two availability zones, so a second private subnet was added",
       "shape_id": "ZzASquGLXSaY",
+      "page_id": "0_0"
+    },
+    {
+      "level": "info",
+      "code": "placeholder-image",
+      "message": "\"Amazon EC2\" starts plain Amazon Linux 2023 with nothing listening. Set shape data image=ami-... or install your software",
+      "shape_id": "UzASl.-0EqFg",
       "page_id": "0_0"
     },
     {
@@ -301,8 +308,15 @@
     {
       "level": "warning",
       "code": "added-subnet",
-      "message": "\"Application Load Balancer\" must span two availability zones but the diagram shows one, so a second public subnet was added",
+      "message": "\"Application Load Balancer\" must span two availability zones, so a second public subnet was added",
       "shape_id": "OzAS5Kn3u9PV",
+      "page_id": "0_0"
+    },
+    {
+      "level": "warning",
+      "code": "no-egress",
+      "message": "\"Amazon EC2\" runs in private subnets with no NAT gateway, so it cannot reach AWS APIs or the internet. Draw a NAT gateway or add VPC endpoints",
+      "shape_id": "UzASl.-0EqFg",
       "page_id": "0_0"
     }
   ]

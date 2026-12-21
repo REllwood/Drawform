@@ -17,6 +17,10 @@ resource "aws_instance" "amazon_ec2" {
   tags = {
     Name = "${var.name_prefix}-amazon-ec2"
   }
+
+  lifecycle {
+    ignore_changes = [ami]
+  }
 }
 
 data "aws_ami" "al2023_x86_64" {

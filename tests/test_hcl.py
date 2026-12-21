@@ -12,7 +12,7 @@ class EscapingTests(unittest.TestCase):
     def test_quotes_backslashes_and_control_characters(self):
         self.assertEqual(hcl.quote('a"b\\c'), '"a\\"b\\\\c"')
         self.assertEqual(hcl.quote("line1\nline2\ttab\r"), '"line1\\nline2\\ttab\\r"')
-        self.assertEqual(hcl.quote("bell\x07"), '"bell\\u0007"')
+        self.assertEqual(hcl.quote("bell\x07"), '"bell"')
 
     def test_lone_dollar_and_percent_are_kept(self):
         self.assertEqual(hcl.quote("cost $5 or 10%"), '"cost $5 or 10%"')

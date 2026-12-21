@@ -96,7 +96,7 @@ class AzureGenerator(BaseGenerator):
         """A globally unique name: prefix, label and a random suffix, within max_len."""
         self._suffix()
         if hyphens:
-            stem = kebab(c.props.get("resource_name") or c.label or c.name, fallback=c.name.replace("_", "-"), max_len=max_len)
+            stem = self.slug(c, max_len)
             keep = max_len - 7
             return Expr(f'"${{trimsuffix(substr("${{var.name_prefix}}-{stem}", 0, {keep}), "-")}}-${{random_string.suffix.result}}"')
         stem = alnum(c.props.get("resource_name") or c.label or c.name) or "x"
@@ -111,7 +111,7 @@ class AzureGenerator(BaseGenerator):
 
     def build_scope_resource_group(self, c: Component) -> None:
         rg = self.m.resource("network", "azurerm_resource_group", c.name, c)
-        rg.set("name", template(Expr("var.name_prefix"), "-" + kebab(c.label or c.name)))
+        rg.set("name", template(Expr("var.name_prefix"), "-" + self.slug(c)))
         rg.set("location", Expr("var.location"))
         self._tags(rg)
         self.h[c.id]["rg"] = f"azurerm_resource_group.{rg.labels[1]}"
@@ -169,7 +169,7 @@ class AzureGenerator(BaseGenerator):
         hv = self.h[vnet.id]
         rng = cidr or hv["alloc"].next()
         s = self.m.resource("network", "azurerm_subnet", name, c)
-        s.set("name", (c.label if c else None) and kebab(c.label) or kebab(name))
+        s.set("name", self.slug(c) if c else kebab(name))
         s.set("resource_group_name", hv["rg"])
         s.set("virtual_network_name", Expr(hv["vnet"] + ".name"))
         s.set("address_prefixes", [str(rng)])
@@ -264,7 +264,7 @@ class AzureGenerator(BaseGenerator):
     def build_network_nat_gateway(self, c: Component) -> None:
         vnet = self._vnet_of(c)
         pip = self.m.resource("network", "azurerm_public_ip", c.name, c)
-        pip.set("name", template(Expr("var.name_prefix"), "-" + kebab(c.label or c.name) + "-ip"))
+        pip.set("name", template(Expr("var.name_prefix"), "-" + self.slug(c) + "-ip"))
         self._common(pip, c)
         pip.set("allocation_method", "Static")
         pip.set("sku", "Standard")
@@ -309,7 +309,7 @@ class AzureGenerator(BaseGenerator):
         officer.set("role_definition_name", "Key Vault Crypto Officer")
         officer.set("principal_id", Expr(self._client() + ".object_id"))
         key = self.m.resource("security", "azurerm_key_vault_key", c.name, c)
-        key.set("name", kebab(c.label or c.name))
+        key.set("name", self.slug(c))
         key.set("key_vault_id", Expr(kv + ".id"))
         key.set("key_type", "RSA")
         key.set("key_size", 3072)
@@ -341,7 +341,7 @@ class AzureGenerator(BaseGenerator):
     def build_storage_object(self, c: Component) -> None:
         sa = self._storage_account(c, "ZRS" if c.flag("multi_az") else "LRS")
         cont = self.m.resource("data", "azurerm_storage_container", c.name, c)
-        cont.set("name", kebab(c.label or c.name, max_len=63))
+        cont.set("name", self.slug(c, 63))
         cont.set("storage_account_id", Expr(sa + ".id"))
         cont.set("container_access_type", "private")
         self.h[c.id].update(account=sa, container=f"azurerm_storage_container.{cont.labels[1]}", container_block=cont)
@@ -364,7 +364,7 @@ class AzureGenerator(BaseGenerator):
         self._tags(acc)
         addr = f"azurerm_cosmosdb_account.{acc.labels[1]}"
         db = self.m.resource("data", "azurerm_cosmosdb_sql_database", c.name, c)
-        db.set("name", kebab(c.label or c.name))
+        db.set("name", self.slug(c))
         db.set("resource_group_name", Expr(addr + ".resource_group_name"))
         db.set("account_name", Expr(addr + ".name"))
         cont = self.m.resource("data", "azurerm_cosmosdb_sql_container", c.name, c)
@@ -394,7 +394,7 @@ class AzureGenerator(BaseGenerator):
     def build_messaging_queue(self, c: Component) -> None:
         ns = self._servicebus()
         q = self.m.resource("messaging", "azurerm_servicebus_queue", c.name, c)
-        q.set("name", kebab(c.label or c.name))
+        q.set("name", self.slug(c))
         q.set("namespace_id", Expr(ns + ".id"))
         if c.flag("fifo"):
             q.set("requires_session", True)
@@ -403,7 +403,7 @@ class AzureGenerator(BaseGenerator):
     def build_messaging_topic(self, c: Component) -> None:
         ns = self._servicebus()
         t = self.m.resource("messaging", "azurerm_servicebus_topic", c.name, c)
-        t.set("name", kebab(c.label or c.name))
+        t.set("name", self.slug(c))
         t.set("namespace_id", Expr(ns + ".id"))
         self.h[c.id].update(topic=f"azurerm_servicebus_topic.{t.labels[1]}", ns=ns)
 
@@ -452,11 +452,11 @@ class AzureGenerator(BaseGenerator):
         vnet = self.arch.get(sub["vnet"]) if self.arch.get(sub["vnet"]) else self._vnet_of(c)
         dns = self._private_dns(c, zone, vnet)
         pe = self.m.resource("network", "azurerm_private_endpoint", c.name, c)
-        pe.set("name", template(Expr("var.name_prefix"), "-" + kebab(c.label or c.name) + "-pe"))
+        pe.set("name", template(Expr("var.name_prefix"), "-" + self.slug(c) + "-pe"))
         self._common(pe, c)
         pe.set("subnet_id", Expr(sub["subnet"] + ".id"))
         psc = pe.block("private_service_connection")
-        psc.set("name", kebab(c.label or c.name) + "-connection")
+        psc.set("name", self.slug(c) + "-connection")
         psc.set("private_connection_resource_id", target_id)
         psc.set("subresource_names", [subresource])
         psc.set("is_manual_connection", False)
@@ -495,7 +495,7 @@ class AzureGenerator(BaseGenerator):
             if private:
                 vnet = self.arch.get(sub["vnet"]) or self._vnet_of(c)
                 if self.delegate(sub, "Microsoft.DBforPostgreSQL/flexibleServers", ["Microsoft.Network/virtualNetworks/subnets/join/action"], c):
-                    dns = self._private_dns(c, f"{kebab(c.label or c.name)}.private.postgres.database.azure.com", vnet)
+                    dns = self._private_dns(c, f"{self.slug(c)}.private.postgres.database.azure.com", vnet)
                     s.set("delegated_subnet_id", Expr(sub["subnet"] + ".id"))
                     s.set("private_dns_zone_id", Expr(dns + ".id"))
                     s.set("depends_on", [Expr(f"azurerm_private_dns_zone_virtual_network_link.{dns.split('.', 1)[1]}")])
@@ -533,7 +533,7 @@ class AzureGenerator(BaseGenerator):
             if private:
                 vnet = self.arch.get(sub["vnet"]) or self._vnet_of(c)
                 if self.delegate(sub, "Microsoft.DBforMySQL/flexibleServers", ["Microsoft.Network/virtualNetworks/subnets/join/action"], c):
-                    dns = self._private_dns(c, f"{kebab(c.label or c.name)}.private.mysql.database.azure.com", vnet)
+                    dns = self._private_dns(c, f"{self.slug(c)}.private.mysql.database.azure.com", vnet)
                     s.set("delegated_subnet_id", Expr(sub["subnet"] + ".id"))
                     s.set("private_dns_zone_id", Expr(dns + ".id"))
                     s.set("depends_on", [Expr(f"azurerm_private_dns_zone_virtual_network_link.{dns.split('.', 1)[1]}")])
@@ -565,7 +565,7 @@ class AzureGenerator(BaseGenerator):
             self._tags(s)
             addr = f"azurerm_mssql_server.{s.labels[1]}"
             db = self.m.resource("data", "azurerm_mssql_database", c.name, c)
-            db.set("name", kebab(c.label or c.name))
+            db.set("name", self.slug(c))
             db.set("server_id", Expr(addr + ".id"))
             db.set("sku_name", c.props.get("size") or "S0")
             db.set("zone_redundant", c.flag("multi_az"))
@@ -618,14 +618,14 @@ class AzureGenerator(BaseGenerator):
         pip_addr = None
         if public:
             pip = self.m.resource("compute", "azurerm_public_ip", c.name, c)
-            pip.set("name", template(Expr("var.name_prefix"), "-" + kebab(c.label or c.name) + "-ip"))
+            pip.set("name", template(Expr("var.name_prefix"), "-" + self.slug(c) + "-ip"))
             self._common(pip, c)
             pip.set("allocation_method", "Static")
             pip.set("sku", "Standard")
             self._tags(pip)
             pip_addr = f"azurerm_public_ip.{pip.labels[1]}"
         nic = self.m.resource("compute", "azurerm_network_interface", c.name, c)
-        nic.set("name", template(Expr("var.name_prefix"), "-" + kebab(c.label or c.name) + "-nic"))
+        nic.set("name", template(Expr("var.name_prefix"), "-" + self.slug(c) + "-nic"))
         self._common(nic, c)
         ipc = nic.block("ip_configuration")
         ipc.set("name", "internal")
@@ -729,7 +729,7 @@ class AzureGenerator(BaseGenerator):
         k = self.m.resource("compute", "azurerm_kubernetes_cluster", c.name, c)
         k.set("name", self.res_name(c))
         self._common(k, c)
-        k.set("dns_prefix", Expr(f'"${{var.name_prefix}}-{kebab(c.label or c.name, max_len=20)}"'))
+        k.set("dns_prefix", Expr(f'"${{var.name_prefix}}-{self.slug(c, 20)}"'))
         k.set("kubernetes_version", c.props.get("version"))
         k.set("oidc_issuer_enabled", True)
         k.set("workload_identity_enabled", True)
@@ -783,7 +783,7 @@ class AzureGenerator(BaseGenerator):
     def build_compute_container_service(self, c: Component) -> None:
         env = self._environment(c)
         app = self.m.resource("compute", "azurerm_container_app", c.name, c)
-        app.set("name", Expr(f'trimsuffix(substr("${{var.name_prefix}}-{kebab(c.label or c.name, max_len=30)}", 0, 32), "-")'))
+        app.set("name", Expr(f'trimsuffix(substr("${{var.name_prefix}}-{self.slug(c, 30)}", 0, 32), "-")'))
         app.set("container_app_environment_id", Expr(env + ".id"))
         app.set("resource_group_name", self.rg_name(c))
         app.set("revision_mode", "Single")
@@ -794,7 +794,7 @@ class AzureGenerator(BaseGenerator):
         t.set("min_replicas", c.int_prop("min", 0))
         t.set("max_replicas", c.int_prop("max", 10))
         cont = t.block("container")
-        cont.set("name", kebab(c.label or c.name, max_len=30))
+        cont.set("name", self.slug(c, 30))
         image = c.props.get("image")
         cont.set("image", image or "mcr.microsoft.com/k8se/quickstart:latest")
         if not image:
@@ -823,7 +823,7 @@ class AzureGenerator(BaseGenerator):
         cont.set("storage_account_id", Expr(sa + ".id"))
         cont.set("container_access_type", "private")
         plan = self.m.resource("compute", "azurerm_service_plan", c.name, c)
-        plan.set("name", template(Expr("var.name_prefix"), "-" + kebab(c.label or c.name) + "-plan"))
+        plan.set("name", template(Expr("var.name_prefix"), "-" + self.slug(c) + "-plan"))
         self._common(plan, c)
         plan.set("os_type", "Linux")
         plan.set("sku_name", "FC1")
@@ -872,11 +872,11 @@ class AzureGenerator(BaseGenerator):
         self.h[c.id].update(public=public, gateway=c.variant == "application_gateway")
         if public or self.h[c.id]["gateway"]:
             pip = self.m.resource("edge", "azurerm_public_ip", c.name, c)
-            pip.set("name", template(Expr("var.name_prefix"), "-" + kebab(c.label or c.name) + "-ip"))
+            pip.set("name", template(Expr("var.name_prefix"), "-" + self.slug(c) + "-ip"))
             self._common(pip, c)
             pip.set("allocation_method", "Static")
             pip.set("sku", "Standard")
-            pip.set("domain_name_label", Expr(f'"${{var.name_prefix}}-{kebab(c.label or c.name, max_len=30)}"'))
+            pip.set("domain_name_label", Expr(f'"${{var.name_prefix}}-{self.slug(c, 30)}"'))
             self._tags(pip)
             self.h[c.id]["pip"] = f"azurerm_public_ip.{pip.labels[1]}"
             self.m.output(f"{c.name}_ip", Expr(f"azurerm_public_ip.{pip.labels[1]}.ip_address"), f"Public IP of {self.label(c)}.")
@@ -1028,7 +1028,7 @@ class AzureGenerator(BaseGenerator):
         hs = self.h[src.id]
         if src.kind == "compute.container_service" and "block" in hs:
             uai = self.m.resource("iam", "azurerm_user_assigned_identity", f"{src.name}_pull")
-            uai.set("name", template(Expr("var.name_prefix"), "-" + kebab(src.label or src.name) + "-pull"))
+            uai.set("name", template(Expr("var.name_prefix"), "-" + self.slug(src) + "-pull"))
             self._common(uai, src)
             self._tags(uai)
             ra = self.m.resource("iam", "azurerm_role_assignment", f"{src.name}_{dst.name}_acr_pull")
@@ -1095,10 +1095,10 @@ class AzureGenerator(BaseGenerator):
         hd = self.h[dst.id]
         if dst.kind not in ("compute.container_service", "compute.function"):
             return self.unwired(rel, f"API Management routes to apps and functions here, not {dst.kind}")
-        path = (rel.props.get("path") or f"/{kebab(dst.label or dst.name)}").strip("/").rstrip("*").rstrip("/") or kebab(dst.label or dst.name)
+        path = (rel.props.get("path") or f"/{self.slug(dst)}").strip("/").rstrip("*").rstrip("/") or self.slug(dst)
         base = Expr(f'"https://${{{hd["fqdn"].text}}}"') if dst.kind == "compute.container_service" else Expr(f'"https://${{{hd["fqdn"].text}}}/api"')
         a = self.m.resource("edge", "azurerm_api_management_api", f"{api.name}_{dst.name}")
-        a.set("name", kebab(dst.label or dst.name))
+        a.set("name", self.slug(dst))
         a.set("resource_group_name", Expr(ha["apim"] + ".resource_group_name"))
         a.set("api_management_name", Expr(ha["apim"] + ".name"))
         a.set("revision", "1")
@@ -1137,7 +1137,7 @@ class AzureGenerator(BaseGenerator):
             return self.unwired(rel, f"Front Door cannot use {dst.kind} as an origin")
         nm = f"{src.name}_{dst.name}"
         og = self.m.resource("edge", "azurerm_cdn_frontdoor_origin_group", nm)
-        og.set("name", kebab(dst.label or dst.name))
+        og.set("name", self.slug(dst))
         og.set("cdn_frontdoor_profile_id", Expr(hc["profile"] + ".id"))
         lb = og.block("load_balancing")
         lb.set("sample_size", 4)
@@ -1148,7 +1148,7 @@ class AzureGenerator(BaseGenerator):
         hp.set("protocol", "Https")
         hp.set("request_type", "HEAD")
         o = self.m.resource("edge", "azurerm_cdn_frontdoor_origin", nm)
-        o.set("name", kebab(dst.label or dst.name))
+        o.set("name", self.slug(dst))
         o.set("cdn_frontdoor_origin_group_id", Expr(f"azurerm_cdn_frontdoor_origin_group.{og.labels[1]}.id"))
         o.set("enabled", True)
         o.set("host_name", host)
@@ -1159,13 +1159,13 @@ class AzureGenerator(BaseGenerator):
         o.set("priority", 1)
         o.set("weight", 1000)
         r = self.m.resource("edge", "azurerm_cdn_frontdoor_route", nm)
-        r.set("name", kebab(dst.label or dst.name))
+        r.set("name", self.slug(dst))
         r.set("cdn_frontdoor_endpoint_id", Expr(hc["endpoint"] + ".id"))
         r.set("cdn_frontdoor_origin_group_id", Expr(f"azurerm_cdn_frontdoor_origin_group.{og.labels[1]}.id"))
         r.set("cdn_frontdoor_origin_ids", [Expr(f"azurerm_cdn_frontdoor_origin.{o.labels[1]}.id")])
         path = rel.props.get("path")
         if not path and hc["routes"] > 0:
-            path = f"/{kebab(dst.label or dst.name)}/*"
+            path = f"/{self.slug(dst)}/*"
             self.warn("route-path", f'"{self.label(src)}" has several origins without paths, so "{self.label(dst)}" serves {path}. Put the path on the connector label', src)
         hc["routes"] += 1
         r.set("patterns_to_match", [path or "/*"])
@@ -1184,7 +1184,7 @@ class AzureGenerator(BaseGenerator):
             self._setting(dst, self.env_name(src, "QUEUE"), Expr(hs["queue"] + ".name"))
         elif src.kind == "messaging.topic":
             sub = self.m.resource("messaging", "azurerm_servicebus_subscription", f"{src.name}_{dst.name}")
-            sub.set("name", kebab(dst.label or dst.name, max_len=50))
+            sub.set("name", self.slug(dst, 50))
             sub.set("topic_id", Expr(hs["topic"] + ".id"))
             sub.set("max_delivery_count", 10)
             self._grant(dst, Expr(hs["topic"] + ".id"), "Azure Service Bus Data Receiver", f"{dst.name}_{src.name}_trigger")
@@ -1202,7 +1202,7 @@ class AzureGenerator(BaseGenerator):
 
     def wire_subscribes(self, rel: Relation, src: Component, dst: Component) -> None:
         sub = self.m.resource("messaging", "azurerm_servicebus_subscription", f"{src.name}_{dst.name}")
-        sub.set("name", kebab(dst.label or dst.name, max_len=50))
+        sub.set("name", self.slug(dst, 50))
         sub.set("topic_id", Expr(self.h[src.id]["topic"] + ".id"))
         sub.set("max_delivery_count", 10)
         sub.set("forward_to", Expr(self.h[dst.id]["queue"] + ".name"))
@@ -1220,7 +1220,7 @@ class AzureGenerator(BaseGenerator):
         elif domain:
             name = domain.split(".")[0]
         else:
-            name = "@" if hz["records"] == 0 else kebab(dst.label or dst.name)
+            name = "@" if hz["records"] == 0 else self.slug(dst)
         hz["records"] += 1
         nm = f"{src.name}_{dst.name}"
         if dst.kind == "edge.load_balancer" and self.h[dst.id].get("pip"):
@@ -1297,15 +1297,15 @@ class AzureGenerator(BaseGenerator):
             dst = t["component"]
             nm = f"{c.name}_{dst.name}"
             pool = self.m.resource("edge", "azurerm_lb_backend_address_pool", nm)
-            pool.set("name", kebab(dst.label or dst.name))
+            pool.set("name", self.slug(dst))
             pool.set("loadbalancer_id", Expr(addr + ".id"))
             probe = self.m.resource("edge", "azurerm_lb_probe", nm)
-            probe.set("name", kebab(dst.label or dst.name) + "-probe")
+            probe.set("name", self.slug(dst) + "-probe")
             probe.set("loadbalancer_id", Expr(addr + ".id"))
             probe.set("protocol", "Tcp")
             probe.set("port", t["port"])
             rule = self.m.resource("edge", "azurerm_lb_rule", nm)
-            rule.set("name", kebab(dst.label or dst.name) + "-rule")
+            rule.set("name", self.slug(dst) + "-rule")
             rule.set("loadbalancer_id", Expr(addr + ".id"))
             rule.set("protocol", "Tcp")
             rule.set("frontend_port", 80 if len(targets) == 1 else t["port"])
@@ -1367,7 +1367,7 @@ class AzureGenerator(BaseGenerator):
         names = []
         for t in targets:
             dst = t["component"]
-            n = kebab(dst.label or dst.name)
+            n = self.slug(dst)
             names.append((n, t))
             pool = ag.block("backend_address_pool")
             pool.set("name", n)

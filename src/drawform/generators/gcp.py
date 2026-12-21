@@ -125,7 +125,7 @@ class GcpGenerator(BaseGenerator):
         hn = self.h[net.id]
         rng = cidr or hn["alloc"].next()
         s = self.m.resource("network", "google_compute_subnetwork", name, c)
-        s.set("name", template(Expr("var.name_prefix"), "-" + kebab((c.label if c else None) or name)))
+        s.set("name", template(Expr("var.name_prefix"), "-" + (self.slug(c) if c else kebab(name))))
         s.set("ip_cidr_range", str(rng))
         s.set("region", Expr("var.region"))
         s.set("network", Expr(hn["network"] + ".id"))
@@ -149,14 +149,14 @@ class GcpGenerator(BaseGenerator):
         return self._add_subnet(net, f"{net.name}_{'default'}", None)
 
     def build_network_security_group(self, c: Component) -> None:
-        self.h[c.id]["tag"] = kebab(c.label or c.name)
+        self.h[c.id]["tag"] = self.slug(c)
         self.info("firewall-tag", f'"{self.label(c)}" becomes the network tag "{self.h[c.id]["tag"]}" on the instances inside it', c)
 
     def tag_of(self, c: Component) -> str:
         drawn = self.arch.ancestor(c, ["network.security_group"])
         if drawn is not None and drawn.cloud == "gcp":
             return self.h[drawn.id]["tag"]
-        return kebab(c.label or c.name)
+        return self.slug(c)
 
     def firewall(self, name: str, net_expr: str, port: int, target_tag: str, source_tags: Optional[list[str]] = None,
                  source_ranges: Optional[list[str]] = None, why: str = "") -> None:
@@ -199,7 +199,7 @@ class GcpGenerator(BaseGenerator):
         hn = self.h[net.id]
         if "psa" not in hn:
             addr = self.m.resource("network", "google_compute_global_address", f"{net.name}_private_services")
-            addr.set("name", template(Expr("var.name_prefix"), "-" + kebab(net.label or net.name) + "-psa"))
+            addr.set("name", template(Expr("var.name_prefix"), "-" + self.slug(net) + "-psa"))
             addr.set("purpose", "VPC_PEERING")
             addr.set("address_type", "INTERNAL")
             addr.set("prefix_length", 16)
@@ -220,7 +220,7 @@ class GcpGenerator(BaseGenerator):
         ring.set("location", Expr("var.region"))
         self._needs(ring, "cloudkms.googleapis.com")
         key = self.m.resource("security", "google_kms_crypto_key", c.name, c)
-        key.set("name", kebab(c.label or c.name))
+        key.set("name", self.slug(c))
         key.set("key_ring", Expr(f"google_kms_key_ring.{ring.labels[1]}.id"))
         key.set("rotation_period", "7776000s")
         key.block("lifecycle").set("prevent_destroy", True)
@@ -239,7 +239,7 @@ class GcpGenerator(BaseGenerator):
 
     def build_storage_object(self, c: Component) -> None:
         b = self.m.resource("data", "google_storage_bucket", c.name, c)
-        b.set("name", Expr(f'"${{var.name_prefix}}-{kebab(c.label or c.name, max_len=30)}-${{{self._random_suffix().text}}}"'))
+        b.set("name", Expr(f'"${{var.name_prefix}}-{self.slug(c, 30)}-${{{self._random_suffix().text}}}"'))
         b.set("location", Expr("upper(var.region)"))
         b.set("uniform_bucket_level_access", True)
         b.set("public_access_prevention", "enforced")
@@ -439,7 +439,7 @@ class GcpGenerator(BaseGenerator):
         tag = self.tag_of(c)
         port = src.int_prop("port", c.int_prop("port", 80))
         it = self.m.resource("compute", "google_compute_instance_template", c.name, c)
-        it.set("name_prefix", template(Expr("var.name_prefix"), "-" + kebab(c.label or c.name, max_len=20) + "-"))
+        it.set("name_prefix", template(Expr("var.name_prefix"), "-" + self.slug(c, 20) + "-"))
         it.set("machine_type", src.props.get("size") or c.props.get("size") or "e2-small")
         it.set("tags", [tag])
         d = it.block("disk")
@@ -457,7 +457,7 @@ class GcpGenerator(BaseGenerator):
         self._needs(it, "compute.googleapis.com")
         mig = self.m.resource("compute", "google_compute_region_instance_group_manager", c.name, c)
         mig.set("name", self.res_name(c))
-        mig.set("base_instance_name", kebab(c.label or c.name, max_len=20))
+        mig.set("base_instance_name", self.slug(c, 20))
         mig.set("region", Expr("var.region"))
         v = mig.block("version")
         v.set("instance_template", Expr(f"google_compute_instance_template.{it.labels[1]}.self_link_unique"))
@@ -809,18 +809,18 @@ class GcpGenerator(BaseGenerator):
         nm = f"{owner.name}_{dst.name}"
         if dst.kind == "storage.object":
             bb = self.m.resource("edge", "google_compute_backend_bucket", nm)
-            bb.set("name", Expr(f'"${{var.name_prefix}}-{kebab(owner.label or owner.name, max_len=20)}-{kebab(dst.label or dst.name, max_len=20)}"'))
+            bb.set("name", Expr(f'"${{var.name_prefix}}-{self.slug(owner, 20)}-{self.slug(dst, 20)}"'))
             bb.set("bucket_name", Expr(hd["bucket"] + ".name"))
             self._public_bucket(dst)
             return {"id": f"google_compute_backend_bucket.{bb.labels[1]}", "block": bb, "bucket": True, "path": rel.props.get("path")}
         bs = self.m.resource("edge", "google_compute_backend_service", nm)
-        bs.set("name", Expr(f'"${{var.name_prefix}}-{kebab(owner.label or owner.name, max_len=20)}-{kebab(dst.label or dst.name, max_len=20)}"'))
+        bs.set("name", Expr(f'"${{var.name_prefix}}-{self.slug(owner, 20)}-{self.slug(dst, 20)}"'))
         bs.set("load_balancing_scheme", "EXTERNAL_MANAGED")
         bs.set("protocol", "HTTP")
         if dst.kind in ("compute.vm", "compute.autoscaling"):
             port = int(rel.props.get("port") or hd.get("port") or 80)
             hc = self.m.resource("edge", "google_compute_health_check", nm)
-            hc.set("name", Expr(f'"${{var.name_prefix}}-{kebab(dst.label or dst.name, max_len=30)}-hc"'))
+            hc.set("name", Expr(f'"${{var.name_prefix}}-{self.slug(dst, 30)}-hc"'))
             http = hc.block("http_health_check")
             http.set("port", port)
             http.set("request_path", dst.props.get("health_path") or "/")
@@ -845,7 +845,7 @@ class GcpGenerator(BaseGenerator):
                           why="Google Cloud load balancer and health check ranges")
         elif dst.kind in ("compute.container_service", "compute.function"):
             neg = self.m.resource("edge", "google_compute_region_network_endpoint_group", nm)
-            neg.set("name", Expr(f'"${{var.name_prefix}}-{kebab(dst.label or dst.name, max_len=30)}-neg"'))
+            neg.set("name", Expr(f'"${{var.name_prefix}}-{self.slug(dst, 30)}-neg"'))
             neg.set("network_endpoint_type", "SERVERLESS")
             neg.set("region", Expr("var.region"))
             if dst.kind == "compute.container_service":
@@ -910,7 +910,7 @@ class GcpGenerator(BaseGenerator):
             run_name, location = Expr(hd["function"] + ".service_config[0].service"), Expr("var.region")
         else:
             return self.unwired(rel, "API Gateway routes only to Cloud Run services and functions here")
-        path = rel.props.get("path") or f"/{kebab(dst.label or dst.name)}"
+        path = rel.props.get("path") or f"/{self.slug(dst)}"
         path = path.rstrip("*").rstrip("/") or "/"
         ha["paths"][path] = address
         inv = self.m.resource("iam", "google_cloud_run_v2_service_iam_member", f"{api.name}_{dst.name}")
@@ -1025,7 +1025,7 @@ class GcpGenerator(BaseGenerator):
         elif hz["records"] == 0:
             rec.set("name", Expr(hz["zone"] + ".dns_name"))
         else:
-            rec.set("name", Expr(f'"{kebab(dst.label or dst.name)}.${{{hz["zone"]}.dns_name}}"'))
+            rec.set("name", Expr(f'"{self.slug(dst)}.${{{hz["zone"]}.dns_name}}"'))
         hz["records"] += 1
         rec.set("managed_zone", Expr(hz["zone"] + ".name"))
         rec.set("type", "A")

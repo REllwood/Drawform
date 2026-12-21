@@ -11,101 +11,101 @@ from __future__ import annotations
 
 import io
 import json
+import math
 import re
 import zipfile
 from typing import Any, Optional
 
 from ..model import BBox, Diagram, Group, Line, Page, Shape
+from ._json import Ids, UnknownFormat, as_dict, as_list, as_text, items
 from .lucid_api import custom_data
 
 NO_ARROW = {"", "none"}
 _TAGS = re.compile(r"<[^>]+>")
+MAX_DOCUMENT = 50 * 2**20
 
 
 def looks_like(doc: Any) -> bool:
     if not isinstance(doc, dict) or not isinstance(doc.get("pages"), list):
         return False
-    pages = doc["pages"]
-    return bool(pages) and isinstance(pages[0], dict) and "shapes" in pages[0] and "items" not in pages[0]
+    pages = [p for p in doc["pages"] if isinstance(p, dict)]
+    return any("shapes" in p for p in pages) and not any("items" in p for p in pages)
 
 
 def read_lucid_zip(data: bytes) -> dict[str, Any]:
-    with zipfile.ZipFile(io.BytesIO(data)) as zf:
-        with zf.open("document.json") as fh:
-            return json.loads(fh.read().decode("utf-8"))
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as zf:
+            info = zf.getinfo("document.json")
+            if info.file_size > MAX_DOCUMENT:
+                raise UnknownFormat(f"document.json is {info.file_size // 2**20} MB. Lucid files are at most 2 MB")
+            return json.loads(zf.read(info).decode("utf-8"))
+    except KeyError:
+        raise UnknownFormat("This zip file has no document.json, so it is not a .lucid file. Export JSON or CSV of shape data from Lucid instead") from None
+    except (zipfile.BadZipFile, UnicodeDecodeError, json.JSONDecodeError, RuntimeError, OSError) as exc:
+        raise UnknownFormat(f"The .lucid file cannot be read: {exc}") from None
 
 
 def _text(value: Any) -> str:
     if isinstance(value, str):
         return _TAGS.sub("", value).strip()
-    if isinstance(value, list):
-        return "\n".join(_text(v.get("text") if isinstance(v, dict) else v) for v in value if v).strip()
-    return ""
+    return "\n".join(filter(None, (_text(v.get("text") if isinstance(v, dict) else v) for v in as_list(value))))
 
 
 def _bbox(raw: Any) -> Optional[BBox]:
-    if not isinstance(raw, dict):
-        return None
     try:
-        return BBox(float(raw["x"]), float(raw["y"]), float(raw["w"]), float(raw["h"]))
+        x, y, w, h = (float(as_dict(raw)[k]) for k in ("x", "y", "w", "h"))
     except (KeyError, TypeError, ValueError):
         return None
-
-
-def _endpoint(raw: Any) -> tuple[Optional[str], bool]:
-    if not isinstance(raw, dict):
-        return None, False
-    target = raw.get("shapeId") or raw.get("lineId")
-    style = str(raw.get("style") or "").strip().lower()
-    return (str(target) if target else None), style not in NO_ARROW
+    return BBox(x, y, w, h) if all(map(math.isfinite, (x, y, w, h))) else None
 
 
 def parse(doc: dict[str, Any]) -> Diagram:
-    diagram = Diagram(title=str(doc.get("title") or ""), source_format="lucid-standard-import")
+    diagram = Diagram(title=as_text(doc.get("title")), source_format="lucid-standard-import")
+    ids = Ids()
     order = 0
-    for index, page in enumerate(doc.get("pages") or []):
+    for index, page in enumerate(as_list(doc.get("pages"))):
         if not isinstance(page, dict):
             continue
         page_id = str(page.get("id") or f"page{index}")
-        diagram.pages.append(Page(id=page_id, title=str(page.get("title") or ""), index=index, data=custom_data(page.get("customData"))))
-        for raw in page.get("shapes") or []:
-            if not isinstance(raw, dict) or "id" not in raw:
-                continue
+        diagram.pages.append(Page(id=page_id, title=as_text(page.get("title")), index=index, data=custom_data(page.get("customData"))))
+        shapes, lines, groups = (items(page.get(k)) for k in ("shapes", "lines", "groups"))
+        own = ids.page(page_id, [str(raw["id"]) for raw in shapes + lines + groups])
+
+        def ref(value: Any) -> Optional[str]:
+            return own.get(str(value), str(value)) if value not in (None, "") else None
+
+        for raw in shapes:
             order += 1
             diagram.shapes.append(
                 Shape(
-                    id=str(raw["id"]),
+                    id=ref(raw["id"]),
                     page_id=page_id,
-                    shape_class=str(raw.get("className") or raw.get("type") or ""),
+                    shape_class=as_text(raw.get("className")) or as_text(raw.get("type")),
                     text=_text(raw.get("text")),
                     data=custom_data(raw.get("customData")),
                     bbox=_bbox(raw.get("boundingBox")),
                     order=order,
                 )
             )
-        for raw in page.get("lines") or []:
-            if not isinstance(raw, dict) or "id" not in raw:
-                continue
+        for raw in lines:
             order += 1
-            src, src_arrow = _endpoint(raw.get("endpoint1"))
-            dst, dst_arrow = _endpoint(raw.get("endpoint2"))
+            ends = [as_dict(raw.get(k)) for k in ("endpoint1", "endpoint2")]
+            arrows = [str(e.get("style") or "").strip().lower() not in NO_ARROW for e in ends]
             diagram.lines.append(
                 Line(
-                    id=str(raw["id"]),
+                    id=ref(raw["id"]),
                     page_id=page_id,
-                    source_id=src,
-                    target_id=dst,
-                    source_arrow=src_arrow,
-                    target_arrow=dst_arrow,
+                    source_id=ref(ends[0].get("shapeId") or ends[0].get("lineId")),
+                    target_id=ref(ends[1].get("shapeId") or ends[1].get("lineId")),
+                    source_arrow=arrows[0],
+                    target_arrow=arrows[1],
                     text=_text(raw.get("text")),
                     data=custom_data(raw.get("customData")),
                     order=order,
                 )
             )
-        for raw in page.get("groups") or []:
-            if not isinstance(raw, dict) or "id" not in raw:
-                continue
+        for raw in groups:
             diagram.groups.append(
-                Group(id=str(raw["id"]), page_id=page_id, member_ids=[str(i) for i in raw.get("items") or []], data=custom_data(raw.get("customData")))
+                Group(id=ref(raw["id"]), page_id=page_id, member_ids=[ref(i) for i in as_list(raw.get("items")) if ref(i)], data=custom_data(raw.get("customData")))
             )
     return diagram

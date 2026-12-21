@@ -5,7 +5,7 @@
     "aws"
   ],
   "summary": {
-    "infos": 3,
+    "infos": 4,
     "lines_applied": 17,
     "shapes_actor": 1,
     "shapes_resource": 26,
@@ -557,7 +557,7 @@
       "page_id": "2",
       "status": "actor",
       "kind": "actor.user",
-      "cloud": "aws",
+      "cloud": null,
       "variant": null,
       "confidence": 0.98,
       "evidence": [
@@ -808,6 +808,13 @@
     }
   ],
   "findings": [
+    {
+      "level": "info",
+      "code": "placeholder-image",
+      "message": "\"Web tier\" starts plain Amazon Linux 2023 with nothing listening. Set shape data image=ami-... or install your software",
+      "shape_id": "14",
+      "page_id": "2"
+    },
     {
       "level": "info",
       "code": "function-stub",

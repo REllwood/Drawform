@@ -1,5 +1,5 @@
 resource "aws_kms_key" "data_key" {
-  description             = "Data key (shop-platform)"
+  description             = "Data key"
   enable_key_rotation     = true
   deletion_window_in_days = 30
 }
