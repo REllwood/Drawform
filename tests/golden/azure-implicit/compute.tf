@@ -27,11 +27,9 @@ resource "azurerm_linux_virtual_machine" "admin_vm" {
   resource_group_name             = azurerm_resource_group.main.name
   location                        = var.location
   size                            = "Standard_B2s"
-  admin_username                  = "azureuser"
   network_interface_ids           = [azurerm_network_interface.admin_vm.id]
+  admin_username                  = "azureuser"
   disable_password_authentication = true
-  secure_boot_enabled             = true
-  vtpm_enabled                    = true
 
   admin_ssh_key {
     username   = "azureuser"
@@ -42,6 +40,9 @@ resource "azurerm_linux_virtual_machine" "admin_vm" {
     caching              = "ReadWrite"
     storage_account_type = "StandardSSD_LRS"
   }
+
+  secure_boot_enabled = true
+  vtpm_enabled        = true
 
   source_image_reference {
     publisher = "Canonical"
@@ -63,16 +64,17 @@ resource "azurerm_linux_virtual_machine_scale_set" "vm_scale_set" {
   location                        = var.location
   sku                             = "Standard_B2s"
   instances                       = 1
+  upgrade_mode                    = "Manual"
   admin_username                  = "azureuser"
   disable_password_authentication = true
-  secure_boot_enabled             = true
-  vtpm_enabled                    = true
-  upgrade_mode                    = "Manual"
 
   admin_ssh_key {
     username   = "azureuser"
     public_key = var.ssh_public_key
   }
+
+  secure_boot_enabled = true
+  vtpm_enabled        = true
 
   source_image_reference {
     publisher = "Canonical"
@@ -166,12 +168,15 @@ resource "azurerm_monitor_autoscale_setting" "vm_scale_set" {
       }
     }
   }
+
+  tags = local.tags
 }
 
 resource "azurerm_container_app_environment" "main" {
   name                       = "${var.name_prefix}-main-env"
   resource_group_name        = azurerm_resource_group.main.name
   location                   = var.location
+  logs_destination           = "log-analytics"
   log_analytics_workspace_id = azurerm_log_analytics_workspace.main.id
 
   workload_profile {
@@ -192,7 +197,7 @@ resource "azurerm_log_analytics_workspace" "main" {
 }
 
 resource "azurerm_container_app" "orders" {
-  name                         = trimsuffix(substr("${var.name_prefix}-orders", 0, 32), "-")
+  name                         = "${var.name_prefix}-orders"
   container_app_environment_id = azurerm_container_app_environment.main.id
   resource_group_name          = azurerm_resource_group.main.name
   revision_mode                = "Single"
@@ -215,6 +220,11 @@ resource "azurerm_container_app" "orders" {
       env {
         name  = "ORDERS_DB_HOST"
         value = azurerm_postgresql_flexible_server.orders_db.fqdn
+      }
+
+      env {
+        name  = "ORDERS_DB_PORT"
+        value = "5432"
       }
     }
   }

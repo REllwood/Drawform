@@ -1,5 +1,5 @@
 resource "azurerm_storage_account" "documents" {
-  name                            = "${substr(replace("${var.name_prefix}documents", "-", ""), 0, 18)}${random_string.suffix.result}"
+  name                            = "${substr(replace(var.name_prefix, "-", ""), 0, 8)}documents${random_string.suffix.result}"
   resource_group_name             = azurerm_resource_group.claims_prod.name
   location                        = var.location
   account_tier                    = "Standard"
@@ -19,7 +19,7 @@ resource "azurerm_storage_container" "documents" {
 }
 
 resource "azurerm_cosmosdb_account" "audit_log" {
-  name                         = "${trimsuffix(substr("${var.name_prefix}-audit-log", 0, 37), "-")}-${random_string.suffix.result}"
+  name                         = "${var.name_prefix}-audit-log-${random_string.suffix.result}"
   resource_group_name          = azurerm_resource_group.claims_prod.name
   location                     = var.location
   offer_type                   = "Standard"
@@ -59,7 +59,7 @@ resource "azurerm_cosmosdb_sql_container" "audit_log" {
 }
 
 resource "azurerm_postgresql_flexible_server" "claims_db" {
-  name                  = "${trimsuffix(substr("${var.name_prefix}-claims-db", 0, 56), "-")}-${random_string.suffix.result}"
+  name                  = "${var.name_prefix}-claims-db-${random_string.suffix.result}"
   resource_group_name   = azurerm_resource_group.claims_prod.name
   location              = var.location
   version               = "16"
@@ -101,18 +101,4 @@ resource "azurerm_postgresql_flexible_server_database" "claims_db" {
   server_id = azurerm_postgresql_flexible_server.claims_db.id
   charset   = "UTF8"
   collation = "en_US.utf8"
-}
-
-resource "azurerm_storage_account" "claim_processor_fn" {
-  name                            = "${substr(replace("${var.name_prefix}claimprocessorfn", "-", ""), 0, 18)}${random_string.suffix.result}"
-  resource_group_name             = azurerm_resource_group.claims_prod.name
-  location                        = var.location
-  account_tier                    = "Standard"
-  account_replication_type        = "LRS"
-  min_tls_version                 = "TLS1_2"
-  https_traffic_only_enabled      = true
-  allow_nested_items_to_be_public = false
-  shared_access_key_enabled       = false
-  default_to_oauth_authentication = true
-  tags                            = local.tags
 }

@@ -11,6 +11,7 @@ provider "azurerm" {
     "Microsoft.DBforPostgreSQL",
     "Microsoft.DocumentDB",
     "Microsoft.KeyVault",
+    "Microsoft.ManagedIdentity",
     "Microsoft.Network",
     "Microsoft.OperationalInsights",
     "Microsoft.ServiceBus",

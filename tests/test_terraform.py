@@ -28,10 +28,12 @@ TERRAFORM = os.environ.get("DRAWFORM_TERRAFORM")
 CLOUD = os.environ.get("DRAWFORM_CLOUD", "")
 LONGEST_PREFIX = "customer-platform-pro"
 SSH_KEY = (
-    "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQC7vbqajDw4o6gJy8UtmIbkcpnkO3Kwc4qsEnSZp/TR+fQi62F79RHWmwKOtFmwteURgLbj7D/WGuNLGOfa/2vse3G2eHnHl5CB8ruRX9fBl/KgwCVr2JaEuUm66bBQeP5XeBotdR4cvX38uPYivCDdPjJ1QWPdspTBKcxeFbccDw=="
+    "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQC1ihV/2HsSmDcegjAiOnsjJUXFMO1no4k2BWNcrEooylDfo0dNADcJ+JLntUiRIfVpyfjyVYCNJp7/20kZEJSsQGhX/VWfeZCwToJFIjGiTjkz8fi+ciu3IeNhRANenGSMNxRqTyDT3Z8egqreCmaC2w+9/iCjiKgUubzxEHlWzoxA6mquEGIZIiVT+GOHGpm+PR0r6H3gYGP4u++PEX95YY2jpompyVtRuuQMir0jiVzec6bj/DGdhQ6CjuUXXRR2fRJzpB+CYVqYuGhOLme4Ty675iLXuPhcNsFee6KPDoYq3GIC1Bacw92ZpMw/j7h85oRa7Yy2+uqMfExxjxz1"
 )
 
 ACCOUNT = "123456789012"
+UUID = "00000000-0000-0000-0000-000000000001"
+AZURE = f"/subscriptions/{UUID}/resourceGroups/x"
 # What the mocked APIs return where a random string would not do.
 MOCKS = {
     "aws": {
@@ -73,6 +75,56 @@ MOCKS = {
         "resource google_project_service_identity": {"member": "serviceAccount:x@gcp-sa-pubsub.iam.gserviceaccount.com"},
         "data google_storage_project_service_account": {"email_address": "x@gs-project-accounts.iam.gserviceaccount.com"},
     },
+    "azure": {
+        "data azurerm_client_config": {"tenant_id": UUID, "object_id": UUID, "subscription_id": UUID, "client_id": UUID},
+        "resource azurerm_key_vault_key": {"id": "https://x.vault.azure.net/keys/x/0123456789abcdef0123456789abcdef"},
+        **{
+            f"resource azurerm_{kind}": {"id": f"{AZURE}/providers/Microsoft.{path}/x", **more}
+            for kind, path, more in [
+                ("resource_group", "Resources/x", {}),
+                ("virtual_network", "Network/virtualNetworks", {}),
+                ("subnet", "Network/virtualNetworks/x/subnets", {}),
+                ("network_security_group", "Network/networkSecurityGroups", {}),
+                ("network_interface", "Network/networkInterfaces", {}),
+                ("public_ip", "Network/publicIPAddresses", {}),
+                ("nat_gateway", "Network/natGateways", {}),
+                ("private_dns_zone", "Network/privateDnsZones", {}),
+                ("dns_zone", "Network/dnsZones", {}),
+                ("lb", "Network/loadBalancers", {}),
+                ("lb_backend_address_pool", "Network/loadBalancers/x/backendAddressPools", {}),
+                ("lb_probe", "Network/loadBalancers/x/probes", {}),
+                ("application_gateway", "Network/applicationGateways", {}),
+                ("key_vault", "KeyVault/vaults", {}),
+                ("storage_account", "Storage/storageAccounts", {"primary_blob_endpoint": "https://x.blob.core.windows.net/", "primary_blob_host": "x.blob.core.windows.net"}),
+                ("storage_container", "Storage/storageAccounts/x/blobServices/default/containers", {}),
+                ("cosmosdb_account", "DocumentDB/databaseAccounts", {}),
+                ("servicebus_namespace", "ServiceBus/namespaces", {}),
+                ("servicebus_topic", "ServiceBus/namespaces/x/topics", {}),
+                ("servicebus_queue", "ServiceBus/namespaces/x/queues", {}),
+                ("servicebus_subscription", "ServiceBus/namespaces/x/topics/x/subscriptions", {}),
+                ("container_registry", "ContainerRegistry/registries", {}),
+                ("postgresql_flexible_server", "DBforPostgreSQL/flexibleServers", {}),
+                ("mysql_flexible_server", "DBforMySQL/flexibleServers", {}),
+                ("mssql_server", "Sql/servers", {}),
+                ("managed_redis", "Cache/redisEnterprise", {}),
+                ("log_analytics_workspace", "OperationalInsights/workspaces", {}),
+                ("service_plan", "Web/serverFarms", {}),
+                ("cdn_frontdoor_profile", "Cdn/profiles", {}),
+                ("cdn_frontdoor_endpoint", "Cdn/profiles/x/afdEndpoints", {}),
+                ("cdn_frontdoor_origin_group", "Cdn/profiles/x/originGroups", {}),
+                ("cdn_frontdoor_origin", "Cdn/profiles/x/originGroups/x/origins", {}),
+                ("cdn_frontdoor_route", "Cdn/profiles/x/afdEndpoints/x/routes", {}),
+                ("cdn_frontdoor_custom_domain", "Cdn/profiles/x/customDomains", {}),
+                ("user_assigned_identity", "ManagedIdentity/userAssignedIdentities", {"principal_id": UUID}),
+                ("container_app_environment", "App/managedEnvironments", {}),
+                ("container_app", "App/containerApps", {"identity": {"principal_id": UUID}, "ingress": {"fqdn": "x.azurecontainerapps.io"}}),
+                ("function_app_flex_consumption", "Web/sites", {"identity": {"principal_id": UUID}}),
+                ("linux_virtual_machine", "Compute/virtualMachines", {"identity": {"principal_id": UUID}, "private_ip_address": "10.0.0.4"}),
+                ("linux_virtual_machine_scale_set", "Compute/virtualMachineScaleSets", {"identity": {"principal_id": UUID}}),
+                ("kubernetes_cluster", "ContainerService/managedClusters", {"identity": {"principal_id": UUID}}),
+            ]
+        },
+    },
 }
 
 
@@ -91,7 +143,7 @@ def cases():
 def answer(name):
     """A value for a variable that has no default."""
     for part, value in (("certificate_arn", f"arn:aws:acm:us-east-1:{ACCOUNT}:certificate/x"), ("package", "package.zip"), ("handler", "main.handler"),
-                        ("ssh_public_key", SSH_KEY), ("email", "owner@example.com"), ("domain", "example.com"), ("password", "Correct-Horse-9-Battery")):
+                        ("ssh_public_key", SSH_KEY), ("email", "owner@example.com"), ("domain", "example.com"), ("object_id", UUID), ("password", "Correct-Horse-9-Battery")):
         if part in name:
             return value
     return "drawform-test"
@@ -139,7 +191,11 @@ def check(files, ready):
         write(work, {**files, "mock.tftest.hcl": mock_test(files), "package.zip": "not a real package"})
         (work / ".terraform").symlink_to(ready / ".terraform")
         shutil.copy(ready / ".terraform.lock.hcl", work)
-        return terraform(work, "validate") or terraform(work, "test")
+        if problem := terraform(work, "validate"):
+            return problem
+        # Azure fills in this block by itself, which a mocked provider cannot do.
+        write(work, {name: text.replace(".kubelet_identity[0].object_id", ".identity[0].principal_id") for name, text in files.items() if ".kubelet_identity" in text})
+        return terraform(work, "test")
 
 
 @unittest.skipUnless(TERRAFORM, "set DRAWFORM_TERRAFORM to run Terraform checks")

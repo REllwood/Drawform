@@ -47,6 +47,18 @@ resource "azurerm_subnet" "main_default" {
   address_prefixes     = ["10.0.0.0/24"]
 }
 
+resource "azurerm_subnet" "main_gateway" {
+  name                 = "main-gateway"
+  resource_group_name  = azurerm_resource_group.main.name
+  virtual_network_name = azurerm_virtual_network.main.name
+  address_prefixes     = ["10.0.1.0/24"]
+}
+
+resource "azurerm_subnet_nat_gateway_association" "main_default" {
+  subnet_id      = azurerm_subnet.main_default.id
+  nat_gateway_id = azurerm_nat_gateway.azure_nat_gateway.id
+}
+
 resource "azurerm_network_security_group" "main_default" {
   name                = "${var.name_prefix}-main-default-nsg"
   resource_group_name = azurerm_resource_group.main.name
@@ -54,29 +66,16 @@ resource "azurerm_network_security_group" "main_default" {
   tags                = local.tags
 }
 
-resource "azurerm_subnet_network_security_group_association" "main_default" {
-  subnet_id                 = azurerm_subnet.main_default.id
-  network_security_group_id = azurerm_network_security_group.main_default.id
-}
-
-resource "azurerm_network_security_rule" "main_default_virtualnetwork_80" {
-  name                        = "allow-virtualnetwork-80"
-  priority                    = 100
-  direction                   = "Inbound"
-  access                      = "Allow"
-  protocol                    = "Tcp"
-  source_port_range           = "*"
-  destination_port_range      = "80"
-  source_address_prefix       = "VirtualNetwork"
-  destination_address_prefix  = "10.0.0.0/24"
-  description                 = "Gateway to VM scale set"
-  resource_group_name         = azurerm_network_security_group.main_default.resource_group_name
-  network_security_group_name = azurerm_network_security_group.main_default.name
+resource "azurerm_network_security_group" "main_gateway" {
+  name                = "${var.name_prefix}-main-gateway-nsg"
+  resource_group_name = azurerm_resource_group.main.name
+  location            = var.location
+  tags                = local.tags
 }
 
 resource "azurerm_network_security_rule" "main_default_internet_22" {
-  name                        = "allow-internet-22"
-  priority                    = 110
+  name                        = "allow-internet-22-main-default"
+  priority                    = 100
   direction                   = "Inbound"
   access                      = "Allow"
   protocol                    = "Tcp"
@@ -89,27 +88,8 @@ resource "azurerm_network_security_rule" "main_default_internet_22" {
   network_security_group_name = azurerm_network_security_group.main_default.name
 }
 
-resource "azurerm_subnet" "gateway_subnet" {
-  name                 = "gateway-subnet"
-  resource_group_name  = azurerm_resource_group.main.name
-  virtual_network_name = azurerm_virtual_network.main.name
-  address_prefixes     = ["10.0.1.0/24"]
-}
-
-resource "azurerm_network_security_group" "gateway_subnet" {
-  name                = "${var.name_prefix}-gateway-subnet-nsg"
-  resource_group_name = azurerm_resource_group.main.name
-  location            = var.location
-  tags                = local.tags
-}
-
-resource "azurerm_subnet_network_security_group_association" "gateway_subnet" {
-  subnet_id                 = azurerm_subnet.gateway_subnet.id
-  network_security_group_id = azurerm_network_security_group.gateway_subnet.id
-}
-
-resource "azurerm_network_security_rule" "gateway_subnet_internet_80" {
-  name                        = "allow-internet-80"
+resource "azurerm_network_security_rule" "main_gateway_internet_80" {
+  name                        = "allow-internet-80-main-gateway"
   priority                    = 100
   direction                   = "Inbound"
   access                      = "Allow"
@@ -118,13 +98,13 @@ resource "azurerm_network_security_rule" "gateway_subnet_internet_80" {
   destination_port_range      = "80"
   source_address_prefix       = "Internet"
   destination_address_prefix  = "10.0.1.0/24"
-  description                 = "Public traffic to the Application Gateway"
-  resource_group_name         = azurerm_network_security_group.gateway_subnet.resource_group_name
-  network_security_group_name = azurerm_network_security_group.gateway_subnet.name
+  description                 = "Public traffic to Gateway"
+  resource_group_name         = azurerm_network_security_group.main_gateway.resource_group_name
+  network_security_group_name = azurerm_network_security_group.main_gateway.name
 }
 
-resource "azurerm_network_security_rule" "gateway_subnet_gatewaymanager_65200" {
-  name                        = "allow-gatewaymanager-65200"
+resource "azurerm_network_security_rule" "main_gateway_gatewaymanager_65200" {
+  name                        = "allow-gatewaymanager-65200-65535-main-gateway"
   priority                    = 110
   direction                   = "Inbound"
   access                      = "Allow"
@@ -133,12 +113,21 @@ resource "azurerm_network_security_rule" "gateway_subnet_gatewaymanager_65200" {
   destination_port_range      = "65200-65535"
   source_address_prefix       = "GatewayManager"
   destination_address_prefix  = "*"
-  description                 = "Application Gateway v2 infrastructure"
-  resource_group_name         = azurerm_network_security_group.gateway_subnet.resource_group_name
-  network_security_group_name = azurerm_network_security_group.gateway_subnet.name
+  description                 = "Azure manages the Application Gateway through these ports"
+  resource_group_name         = azurerm_network_security_group.main_gateway.resource_group_name
+  network_security_group_name = azurerm_network_security_group.main_gateway.name
 }
 
-resource "azurerm_subnet_nat_gateway_association" "main_default" {
-  subnet_id      = azurerm_subnet.main_default.id
-  nat_gateway_id = azurerm_nat_gateway.azure_nat_gateway.id
+resource "azurerm_subnet_network_security_group_association" "main_default" {
+  subnet_id                 = azurerm_subnet.main_default.id
+  network_security_group_id = azurerm_network_security_group.main_default.id
+}
+
+resource "azurerm_subnet_network_security_group_association" "main_gateway" {
+  subnet_id                 = azurerm_subnet.main_gateway.id
+  network_security_group_id = azurerm_network_security_group.main_gateway.id
+  depends_on = [
+    azurerm_network_security_rule.main_gateway_internet_80,
+    azurerm_network_security_rule.main_gateway_gatewaymanager_65200,
+  ]
 }

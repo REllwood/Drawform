@@ -1,5 +1,5 @@
 resource "azurerm_servicebus_namespace" "main" {
-  name                = "${trimsuffix(substr("${var.name_prefix}-bus", 0, 43), "-")}-${random_string.suffix.result}"
+  name                = "${var.name_prefix}-bus-${random_string.suffix.result}"
   resource_group_name = azurerm_resource_group.claims_prod.name
   location            = var.location
   sku                 = "Standard"

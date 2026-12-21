@@ -1,5 +1,5 @@
 resource "azurerm_storage_account" "inbox" {
-  name                            = "${substr(replace("${var.name_prefix}inbox", "-", ""), 0, 18)}${random_string.suffix.result}"
+  name                            = "${substr(replace(var.name_prefix, "-", ""), 0, 8)}inbox${random_string.suffix.result}"
   resource_group_name             = azurerm_resource_group.platform.name
   location                        = var.location
   account_tier                    = "Standard"
@@ -19,7 +19,7 @@ resource "azurerm_storage_container" "inbox" {
 }
 
 resource "azurerm_cosmosdb_account" "profiles" {
-  name                         = "${trimsuffix(substr("${var.name_prefix}-profiles", 0, 37), "-")}-${random_string.suffix.result}"
+  name                         = "${var.name_prefix}-profiles-${random_string.suffix.result}"
   resource_group_name          = azurerm_resource_group.platform.name
   location                     = var.location
   offer_type                   = "Standard"
@@ -59,15 +59,18 @@ resource "azurerm_cosmosdb_sql_container" "profiles" {
 }
 
 resource "random_password" "mysql_flexible_server" {
-  length  = 32
-  special = true
+  length      = 32
+  special     = true
+  min_lower   = 1
+  min_upper   = 1
+  min_numeric = 1
 }
 
 resource "azurerm_mysql_flexible_server" "mysql_flexible_server" {
-  name                   = "${trimsuffix(substr("${var.name_prefix}-mysql-flexible-server", 0, 56), "-")}-${random_string.suffix.result}"
+  name                   = "${var.name_prefix}-mysql-flexible-server-${random_string.suffix.result}"
   resource_group_name    = azurerm_resource_group.platform.name
   location               = var.location
-  version                = "8.0.21"
+  version                = "8.4"
   sku_name               = "B_Standard_B1ms"
   administrator_login    = "dbadmin"
   administrator_password = random_password.mysql_flexible_server.result
@@ -94,7 +97,7 @@ resource "azurerm_mysql_flexible_database" "mysql_flexible_server" {
 }
 
 resource "azurerm_mssql_server" "reporting" {
-  name                          = "${trimsuffix(substr("${var.name_prefix}-reporting", 0, 56), "-")}-${random_string.suffix.result}"
+  name                          = "${var.name_prefix}-reporting-${random_string.suffix.result}"
   resource_group_name           = azurerm_resource_group.platform.name
   location                      = var.location
   version                       = "12.0"
@@ -123,7 +126,7 @@ resource "azurerm_mssql_database" "reporting" {
 }
 
 resource "azurerm_managed_redis" "redis_cache" {
-  name                      = "${trimsuffix(substr("${var.name_prefix}-redis-cache", 0, 53), "-")}-${random_string.suffix.result}"
+  name                      = "${var.name_prefix}-redis-cache-${random_string.suffix.result}"
   resource_group_name       = azurerm_resource_group.platform.name
   location                  = var.location
   sku_name                  = "Balanced_B0"
@@ -136,18 +139,4 @@ resource "azurerm_managed_redis" "redis_cache" {
   }
 
   tags = local.tags
-}
-
-resource "azurerm_storage_account" "hooks_fn" {
-  name                            = "${substr(replace("${var.name_prefix}hooksfn", "-", ""), 0, 18)}${random_string.suffix.result}"
-  resource_group_name             = azurerm_resource_group.platform.name
-  location                        = var.location
-  account_tier                    = "Standard"
-  account_replication_type        = "LRS"
-  min_tls_version                 = "TLS1_2"
-  https_traffic_only_enabled      = true
-  allow_nested_items_to_be_public = false
-  shared_access_key_enabled       = false
-  default_to_oauth_authentication = true
-  tags                            = local.tags
 }

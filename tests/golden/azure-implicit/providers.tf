@@ -8,6 +8,7 @@ provider "azurerm" {
     "Microsoft.Cdn",
     "Microsoft.Compute",
     "Microsoft.DBforPostgreSQL",
+    "Microsoft.Insights",
     "Microsoft.Network",
     "Microsoft.OperationalInsights",
     "Microsoft.Storage",
