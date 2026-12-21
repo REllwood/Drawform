@@ -13,7 +13,7 @@ resource "google_compute_backend_service" "front_lb_legacy_app" {
   name                  = "${var.name_prefix}-front-lb-legacy-app"
   load_balancing_scheme = "EXTERNAL_MANAGED"
   protocol              = "HTTP"
-  port_name             = "http"
+  port_name             = "port-80"
   health_checks         = [google_compute_health_check.front_lb_legacy_app.id]
 
   backend {
@@ -31,12 +31,14 @@ resource "google_compute_backend_service" "front_lb_legacy_app" {
 }
 
 resource "google_compute_health_check" "front_lb_legacy_app" {
-  name = "${var.name_prefix}-legacy-app-hc"
+  name = "${var.name_prefix}-front-lb-legacy-app"
 
   http_health_check {
     port         = 80
     request_path = "/"
   }
+
+  depends_on = [google_project_service.compute]
 }
 
 resource "google_compute_backend_service" "front_lb_accounts_api" {
@@ -45,7 +47,7 @@ resource "google_compute_backend_service" "front_lb_accounts_api" {
   protocol              = "HTTP"
 
   backend {
-    group = google_compute_region_network_endpoint_group.front_lb_accounts_api.id
+    group = google_compute_region_network_endpoint_group.accounts_api.id
   }
 
   enable_cdn = true
@@ -56,18 +58,21 @@ resource "google_compute_backend_service" "front_lb_accounts_api" {
   }
 }
 
-resource "google_compute_region_network_endpoint_group" "front_lb_accounts_api" {
-  name                  = "${var.name_prefix}-accounts-api-neg"
+resource "google_compute_region_network_endpoint_group" "accounts_api" {
+  name                  = "${var.name_prefix}-accounts-api"
   network_endpoint_type = "SERVERLESS"
   region                = var.region
 
   cloud_run {
     service = google_cloud_run_v2_service.accounts_api.name
   }
+
+  depends_on = [google_project_service.compute]
 }
 
 resource "google_compute_global_address" "front_lb" {
-  name = "${var.name_prefix}-front-lb"
+  name       = "${var.name_prefix}-front-lb"
+  depends_on = [google_project_service.compute]
 }
 
 resource "google_compute_url_map" "front_lb" {

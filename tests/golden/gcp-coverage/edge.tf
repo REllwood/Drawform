@@ -23,7 +23,7 @@ resource "google_compute_backend_service" "web_lb_web_mig" {
   name                  = "${var.name_prefix}-web-lb-web-mig"
   load_balancing_scheme = "EXTERNAL_MANAGED"
   protocol              = "HTTP"
-  port_name             = "http"
+  port_name             = "port-80"
   health_checks         = [google_compute_health_check.web_lb_web_mig.id]
 
   backend {
@@ -34,12 +34,14 @@ resource "google_compute_backend_service" "web_lb_web_mig" {
 }
 
 resource "google_compute_health_check" "web_lb_web_mig" {
-  name = "${var.name_prefix}-web-mig-hc"
+  name = "${var.name_prefix}-web-lb-web-mig"
 
   http_health_check {
     port         = 80
     request_path = "/"
   }
+
+  depends_on = [google_project_service.compute]
 }
 
 resource "google_compute_backend_service" "web_lb_hooks" {
@@ -48,37 +50,31 @@ resource "google_compute_backend_service" "web_lb_hooks" {
   protocol              = "HTTP"
 
   backend {
-    group = google_compute_region_network_endpoint_group.web_lb_hooks.id
+    group = google_compute_region_network_endpoint_group.hooks.id
   }
 }
 
-resource "google_compute_region_network_endpoint_group" "web_lb_hooks" {
-  name                  = "${var.name_prefix}-hooks-neg"
+resource "google_compute_region_network_endpoint_group" "hooks" {
+  name                  = "${var.name_prefix}-hooks"
   network_endpoint_type = "SERVERLESS"
   region                = var.region
 
-  cloud_function {
-    function = google_cloudfunctions2_function.hooks.name
+  cloud_run {
+    service = google_cloudfunctions2_function.hooks.name
   }
+
+  depends_on = [google_project_service.compute]
 }
 
 resource "google_compute_backend_bucket" "web_lb_static" {
   name        = "${var.name_prefix}-web-lb-static"
   bucket_name = google_storage_bucket.static.name
-}
-
-resource "google_dns_record_set" "example_dev_bastion" {
-  name         = "ssh.example.dev."
-  managed_zone = google_dns_managed_zone.example_dev.name
-  type         = "A"
-  ttl          = 300
-  rrdatas = [
-    google_compute_instance.bastion.network_interface[0].access_config[0].nat_ip,
-  ]
+  depends_on  = [google_project_service.compute]
 }
 
 resource "google_compute_global_address" "web_lb" {
-  name = "${var.name_prefix}-web-lb"
+  name       = "${var.name_prefix}-web-lb"
+  depends_on = [google_project_service.compute]
 }
 
 resource "google_compute_url_map" "web_lb" {
@@ -121,11 +117,21 @@ resource "google_compute_global_forwarding_rule" "web_lb" {
 }
 
 resource "google_dns_record_set" "example_dev_web_lb" {
-  name         = "web-lb.${google_dns_managed_zone.example_dev.dns_name}"
+  name         = google_dns_managed_zone.example_dev.dns_name
   managed_zone = google_dns_managed_zone.example_dev.name
   type         = "A"
   ttl          = 300
   rrdatas      = [google_compute_global_address.web_lb.address]
+}
+
+resource "google_dns_record_set" "example_dev_bastion" {
+  name         = "ssh.example.dev."
+  managed_zone = google_dns_managed_zone.example_dev.name
+  type         = "A"
+  ttl          = 300
+  rrdatas = [
+    google_compute_instance.bastion.network_interface[0].access_config[0].nat_ip,
+  ]
 }
 
 resource "google_api_gateway_api_config" "partner_api_gateway" {

@@ -268,6 +268,14 @@ def database_name(c: Component) -> str:
     return f"{name}_db" if name in RESERVED_DATABASES else name
 
 
+def domain_in(text: str) -> Optional[str]:
+    """The first domain name in a label. Instance types such as t3.micro do not count."""
+    m = re.search(r"\b((?:[a-z0-9-]+\.)+[a-z]{2,})\b", (text or "").lower())
+    if not m or re.fullmatch(r"[a-z]+\d*[a-z]*\.(?:nano|micro|small|medium|large|\d*xlarge|metal)", m.group(1)):
+        return None
+    return m.group(1)
+
+
 def scaling(c: Component, low: int, high: int, desired: Optional[int] = None) -> tuple[int, int, int]:
     """Minimum, desired and maximum size, always in that order. Stated values win over defaults."""
     given = {k: c.int_prop(k, 0) for k in ("min", "count", "max") if c.props.get(k)}
@@ -284,6 +292,7 @@ class BaseGenerator:
     cloud = ""
     main: dict[str, tuple[str, ...]] = {}
     """The resource types that `tf.` shape data reaches, per component kind."""
+    network_word = "VPC"
 
     def __init__(self, arch: Architecture, report: Report, settings: Settings) -> None:
         self.arch = arch
@@ -299,6 +308,7 @@ class BaseGenerator:
         """Handles per component id: references other builders need."""
         self.skipped: set[str] = set()
         """Components that were not generated, so connectors to them are not wired."""
+        self.implicit_vpc: Optional[Component] = None
 
     # -- helpers -------------------------------------------------------------
 
@@ -419,6 +429,82 @@ class BaseGenerator:
             message = f'"{self.label(vpc)}": {exc}. Draw a larger range, or remove it to let drawform choose'
             self.error("no-address-space", message, vpc)
             raise ConversionError(message, self.report) from None
+
+    # -- placement -----------------------------------------------------------
+
+    def _vpc_of(self, c: Component) -> Component:
+        """The network a component is placed in. One is added when none is drawn."""
+        if "home" not in self.h[c.id]:
+            vpc = self.within(c, "network.vpc")
+            if vpc is None:
+                vpcs = self.of("network.vpc") + ([self.implicit_vpc] if self.implicit_vpc else [])
+                ends = [self.arch.get(r.target if r.source == c.id else r.source) for r in self.relations if c.id in (r.source, r.target)]
+                near = {v.id: v for v in (self.within(e, "network.vpc") for e in ends if e is not None) if v is not None}
+                if len(vpcs) > 1 and len(near) != 1:
+                    self.warn("ambiguous-vpc", f'"{self.label(c)}" is not inside a {self.network_word} and the diagram has several, so it was placed in "{self.label(vpcs[0])}"', c)
+                vpc = next(iter(near.values())) if len(near) == 1 else vpcs[0] if vpcs else self._implicit_vpc(c)
+            self.h[c.id]["home"] = vpc
+        return self.h[c.id]["home"]
+
+    def _implicit_vpc(self, reason: Component) -> Component:  # pragma: no cover - overridden
+        raise NotImplementedError
+
+    def _same_vpc(self, a: Component, b: Component) -> bool:
+        return self._vpc_of(a) is self._vpc_of(b)
+
+    def new_network(self, name: str = "main") -> Component:
+        """A network the diagram does not draw. The caller builds it."""
+        vpc = Component(id=f"__{self.cloud}_vpc__", kind="network.vpc", label=name, cloud=self.cloud, name=name)
+        while any(c.name == vpc.name for c in self.comps):
+            vpc.name += "_vpc"
+        self.implicit_vpc = vpc
+        self.nets[vpc.id] = self.nets[""]
+        self.h[vpc.id]["alloc"] = self.h["implicit"]["alloc"]
+        return vpc
+
+    # -- options -------------------------------------------------------------
+
+    def bounded(self, c: Component, key: str, default: int, low: int, high: int) -> int:
+        """A numeric option, moved into the range the service accepts. A change is reported."""
+        value = c.int_prop(key, default)
+        kept = min(max(value, low), high)
+        if kept != value:
+            self.warn("adjusted-option", f'"{self.label(c)}": {key} {value} is outside {low} to {high}, so {kept} is used', c)
+        return kept
+
+    def check_port(self, rel: Relation, src: Component, dst: Component, port: int) -> None:
+        if rel.props.get("port") and int(rel.props["port"]) != port:
+            self.warn("port-mismatch", f'The connector from "{self.label(src)}" to "{self.label(dst)}" says port {rel.props["port"]}, but "{self.label(dst)}" listens on {port}. Port {port} was opened', dst)
+
+    def zone_domain(self, c: Component) -> Optional[str]:
+        return c.props.get("domain") or domain_in(c.label)
+
+    def merged_zone(self, c: Component, domain: Optional[str]) -> bool:
+        """Two DNS shapes for one domain are the same zone, drawn twice."""
+        first = self.h["zones"].setdefault(domain, c) if domain else c
+        if first is c:
+            return False
+        self.h[c.id] = self.h[first.id]
+        self.m.addresses[c.id] = list(self.m.addresses[first.id])
+        self.info("dns-merged", f'"{self.label(c)}" and "{self.label(first)}" are both the zone {domain}, so one zone was generated', c)
+        return True
+
+    def record_name(self, rel: Relation, zone: Component, dst: Component) -> Optional[tuple[str, bool]]:
+        """The name a DNS connector asks for, and whether it is a full domain name.
+
+        An empty name is the zone itself. None means it cannot be made, which is reported.
+        """
+        records = self.h[zone.id].setdefault("records", set())
+        wanted, domain = domain_in(rel.label), self.zone_domain(zone)
+        if wanted and domain and wanted != domain and not wanted.endswith("." + domain):
+            self.unwired(rel, f"{wanted} is not inside the zone {domain}")
+            return None
+        name = "" if wanted and wanted == domain else wanted or ("" if "" not in records else self.slug(dst))
+        if name in records:
+            self.unwired(rel, f"the zone already has a record for {name or domain}")
+            return None
+        records.add(name)
+        return name, bool(name and wanted)
 
     def _public_ingress(self, c: Component) -> bool:
         return any(r.verb == "ingress" and r.target == c.id for r in self.relations)

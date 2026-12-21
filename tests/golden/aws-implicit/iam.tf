@@ -27,7 +27,7 @@ resource "aws_iam_instance_profile" "web_server" {
 }
 
 resource "aws_iam_role" "worker_service_execution" {
-  name_prefix = "${substr(var.name_prefix, 0, 12)}-worker-service-"
+  name_prefix = "${substr(var.name_prefix, 0, 12)}-worker-service-execution-"
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
@@ -48,7 +48,7 @@ resource "aws_iam_role_policy_attachment" "worker_service_execution_amazon_ecsta
 }
 
 resource "aws_iam_role" "worker_service_task" {
-  name_prefix = "${substr(var.name_prefix, 0, 12)}-worker-service-"
+  name_prefix = "${substr(var.name_prefix, 0, 12)}-worker-service-task-"
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [

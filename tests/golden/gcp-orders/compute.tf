@@ -9,7 +9,7 @@ resource "google_artifact_registry_repository" "images" {
 resource "google_compute_instance" "batch_worker" {
   name         = "${var.name_prefix}-batch-worker"
   machine_type = "e2-medium"
-  zone         = "${var.region}-a"
+  zone         = "${var.region}-b"
   tags         = ["batch-worker"]
 
   boot_disk {
@@ -71,14 +71,24 @@ resource "google_cloud_run_v2_service" "orders_api" {
         value = google_sql_database_instance.orders_db.connection_name
       }
 
-      volume_mounts {
-        name       = "cloudsql"
-        mount_path = "/cloudsql"
+      env {
+        name  = "ORDERS_DB_HOST"
+        value = google_sql_database_instance.orders_db.private_ip_address
       }
 
       env {
         name  = "CACHE_HOST"
         value = google_redis_instance.cache.host
+      }
+
+      env {
+        name  = "CACHE_PORT"
+        value = google_redis_instance.cache.port
+      }
+
+      env {
+        name  = "CACHE_CA_CERTIFICATE"
+        value = join("\n", google_redis_instance.cache.server_ca_certs[*].cert)
       }
 
       env {
@@ -104,14 +114,6 @@ resource "google_cloud_run_v2_service" "orders_api" {
       }
 
       egress = "PRIVATE_RANGES_ONLY"
-    }
-
-    volumes {
-      name = "cloudsql"
-
-      cloud_sql_instance {
-        instances = [google_sql_database_instance.orders_db.connection_name]
-      }
     }
   }
 
@@ -151,6 +153,8 @@ resource "google_cloudfunctions2_function" "receipt_mailer" {
     google_project_service.run,
     google_project_service.artifactregistry,
     google_project_service.eventarc,
+    google_project_service.pubsub,
+    google_project_iam_member.receipt_mailer_eventarc_eventreceiver,
   ]
 
   event_trigger {

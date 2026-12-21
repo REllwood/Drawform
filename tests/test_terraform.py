@@ -62,6 +62,17 @@ MOCKS = {
             ]
         },
     },
+    "gcp": {
+        "resource google_compute_network": {"id": "projects/drawform-test/global/networks/x"},
+        "resource google_compute_subnetwork": {"id": "projects/drawform-test/regions/us-central1/subnetworks/x"},
+        "resource google_service_account": {"email": "x@drawform-test.iam.gserviceaccount.com"},
+        "resource google_kms_key_ring": {"id": "projects/drawform-test/locations/us-central1/keyRings/x"},
+        "resource google_kms_crypto_key": {"id": "projects/drawform-test/locations/us-central1/keyRings/x/cryptoKeys/x"},
+        "resource google_pubsub_topic": {"id": "projects/drawform-test/topics/x"},
+        "resource google_pubsub_subscription": {"id": "projects/drawform-test/subscriptions/x"},
+        "resource google_project_service_identity": {"member": "serviceAccount:x@gcp-sa-pubsub.iam.gserviceaccount.com"},
+        "data google_storage_project_service_account": {"email_address": "x@gs-project-accounts.iam.gserviceaccount.com"},
+    },
 }
 
 
@@ -95,7 +106,7 @@ def mock_test(files):
         if provider in ("archive", "random"):
             continue
         out.append(f'mock_provider "{provider}" {{')
-        for key, values in MOCKS.get({"google": "gcp", "azurerm": "azure"}.get(provider, provider), {}).items():
+        for key, values in MOCKS.get({"google": "gcp", "google-beta": "gcp", "azurerm": "azure"}.get(provider, provider), {}).items():
             what, kind = key.split()
             if f'{what} "{kind}"' in text:
                 out.append(f'  mock_{what} "{kind}" {{\n    defaults = {{')
@@ -146,7 +157,7 @@ class TerraformTests(unittest.TestCase):
             for cloud in sorted({name.split("-")[0] for name, _ in chosen}):
                 # Providers are large, so each cloud downloads them once and every case shares them.
                 ready[cloud] = Path(tmp) / cloud
-                wanted = "".join(sorted({p for name, files in chosen if name.startswith(cloud) for p in re.findall(r"^    \w+ = \{.*?\}\n", files["versions.tf"], re.M | re.S)}))
+                wanted = "".join(sorted({p for name, files in chosen if name.startswith(cloud) for p in re.findall(r'^    [\w"-]+ = \{.*?\}\n', files["versions.tf"], re.M | re.S)}))
                 write(ready[cloud], {"versions.tf": f"terraform {{\n  required_providers {{\n{wanted}  }}\n}}\n"})
                 self.assertEqual(terraform(ready[cloud], "init", "-backend=false", "-input=false"), "")
             with ThreadPoolExecutor(4) as pool:

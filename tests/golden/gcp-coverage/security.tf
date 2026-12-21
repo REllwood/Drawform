@@ -24,14 +24,21 @@ resource "google_secret_manager_secret" "secret_manager" {
   depends_on = [google_project_service.secretmanager]
 }
 
-resource "google_kms_crypto_key_iam_member" "cloud_kms_static_agent" {
+resource "google_kms_crypto_key_iam_member" "cloud_kms_storage_agent" {
   crypto_key_id = google_kms_crypto_key.cloud_kms.id
   role          = "roles/cloudkms.cryptoKeyEncrypterDecrypter"
   member        = "serviceAccount:${data.google_storage_project_service_account.gcs.email_address}"
 }
 
-resource "google_kms_crypto_key_iam_member" "cloud_kms_events_agent" {
+resource "google_project_service_identity" "pubsub" {
+  provider   = google-beta
+  project    = var.project_id
+  service    = "pubsub.googleapis.com"
+  depends_on = [google_project_service.pubsub]
+}
+
+resource "google_kms_crypto_key_iam_member" "cloud_kms_pubsub_agent" {
   crypto_key_id = google_kms_crypto_key.cloud_kms.id
   role          = "roles/cloudkms.cryptoKeyEncrypterDecrypter"
-  member        = "serviceAccount:service-${data.google_project.current.number}@gcp-sa-pubsub.iam.gserviceaccount.com"
+  member        = google_project_service_identity.pubsub.member
 }

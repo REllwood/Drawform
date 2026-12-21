@@ -15,28 +15,25 @@ resource "google_compute_backend_service" "public_lb_orders_api" {
   protocol              = "HTTP"
 
   backend {
-    group = google_compute_region_network_endpoint_group.public_lb_orders_api.id
+    group = google_compute_region_network_endpoint_group.orders_api.id
   }
 }
 
-resource "google_compute_region_network_endpoint_group" "public_lb_orders_api" {
-  name                  = "${var.name_prefix}-orders-api-neg"
+resource "google_compute_region_network_endpoint_group" "orders_api" {
+  name                  = "${var.name_prefix}-orders-api"
   network_endpoint_type = "SERVERLESS"
   region                = var.region
 
   cloud_run {
     service = google_cloud_run_v2_service.orders_api.name
   }
-}
 
-resource "google_compute_backend_bucket" "static_cdn_web_assets" {
-  name        = "${var.name_prefix}-static-cdn-web-assets"
-  bucket_name = google_storage_bucket.web_assets.name
-  enable_cdn  = true
+  depends_on = [google_project_service.compute]
 }
 
 resource "google_compute_global_address" "public_lb" {
-  name = "${var.name_prefix}-public-lb"
+  name       = "${var.name_prefix}-public-lb"
+  depends_on = [google_project_service.compute]
 }
 
 resource "google_compute_url_map" "public_lb" {
@@ -58,8 +55,16 @@ resource "google_compute_global_forwarding_rule" "public_lb" {
   ip_protocol           = "TCP"
 }
 
+resource "google_compute_backend_bucket" "static_cdn_web_assets" {
+  name        = "${var.name_prefix}-static-cdn-web-assets"
+  bucket_name = google_storage_bucket.web_assets.name
+  enable_cdn  = true
+  depends_on  = [google_project_service.compute]
+}
+
 resource "google_compute_global_address" "static_cdn" {
-  name = "${var.name_prefix}-static-cdn"
+  name       = "${var.name_prefix}-static-cdn"
+  depends_on = [google_project_service.compute]
 }
 
 resource "google_compute_url_map" "static_cdn" {

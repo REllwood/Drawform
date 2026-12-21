@@ -27,7 +27,7 @@ resource "aws_iam_instance_profile" "bastion" {
 }
 
 resource "aws_iam_role" "platform_cluster" {
-  name_prefix = "${substr(var.name_prefix, 0, 12)}-platform-"
+  name_prefix = "${substr(var.name_prefix, 0, 12)}-platform-cluster-"
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
@@ -48,7 +48,7 @@ resource "aws_iam_role_policy_attachment" "platform_cluster_amazon_ekscluster_po
 }
 
 resource "aws_iam_role" "platform_nodes" {
-  name_prefix = "${substr(var.name_prefix, 0, 12)}-platform-"
+  name_prefix = "${substr(var.name_prefix, 0, 12)}-platform-nodes-"
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
@@ -79,7 +79,7 @@ resource "aws_iam_role_policy_attachment" "platform_nodes_amazon_ec2_container_r
 }
 
 resource "aws_iam_role" "checkout_execution" {
-  name_prefix = "${substr(var.name_prefix, 0, 12)}-checkout-"
+  name_prefix = "${substr(var.name_prefix, 0, 12)}-checkout-execution-"
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
@@ -100,7 +100,7 @@ resource "aws_iam_role_policy_attachment" "checkout_execution_amazon_ecstask_exe
 }
 
 resource "aws_iam_role" "checkout_task" {
-  name_prefix = "${substr(var.name_prefix, 0, 12)}-checkout-"
+  name_prefix = "${substr(var.name_prefix, 0, 12)}-checkout-task-"
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [

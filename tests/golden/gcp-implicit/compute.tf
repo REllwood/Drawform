@@ -1,7 +1,7 @@
 resource "google_compute_instance" "legacy_app" {
   name         = "${var.name_prefix}-legacy-app"
   machine_type = "e2-small"
-  zone         = "${var.region}-a"
+  zone         = "${var.region}-b"
   tags         = ["legacy-app"]
 
   boot_disk {
@@ -38,13 +38,25 @@ resource "google_container_cluster" "apps_cluster" {
   deletion_protection = var.deletion_protection
   enable_autopilot    = true
 
+  cluster_autoscaling {
+    auto_provisioning_defaults {
+      service_account = google_service_account.apps_cluster_nodes.email
+      oauth_scopes    = ["https://www.googleapis.com/auth/cloud-platform"]
+    }
+  }
+
   ip_allocation_policy {}
 
   release_channel {
     channel = "REGULAR"
   }
 
-  depends_on = [google_project_service.container]
+  depends_on = [
+    google_project_service.container,
+    google_project_iam_member.apps_cluster_nodes_logging_logwriter,
+    google_project_iam_member.apps_cluster_nodes_monitoring_metricwriter,
+    google_project_iam_member.apps_cluster_nodes_artifactregistry_reader,
+  ]
 }
 
 resource "google_cloud_run_v2_service" "accounts_api" {
@@ -80,18 +92,19 @@ resource "google_cloud_run_v2_service" "accounts_api" {
         value = google_sql_database_instance.accounts.connection_name
       }
 
-      volume_mounts {
-        name       = "cloudsql"
-        mount_path = "/cloudsql"
+      env {
+        name  = "ACCOUNTS_HOST"
+        value = google_sql_database_instance.accounts.private_ip_address
       }
     }
 
-    volumes {
-      name = "cloudsql"
-
-      cloud_sql_instance {
-        instances = [google_sql_database_instance.accounts.connection_name]
+    vpc_access {
+      network_interfaces {
+        network    = google_compute_network.main.id
+        subnetwork = google_compute_subnetwork.main_default.id
       }
+
+      egress = "PRIVATE_RANGES_ONLY"
     }
   }
 
@@ -104,7 +117,7 @@ resource "google_compute_instance_group" "legacy_app" {
   instances = [google_compute_instance.legacy_app.self_link]
 
   named_port {
-    name = "http"
+    name = "port-80"
     port = 80
   }
 }

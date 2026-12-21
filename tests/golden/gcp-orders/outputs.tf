@@ -38,6 +38,11 @@ output "cache_host" {
   value       = google_redis_instance.cache.host
 }
 
+output "cache_ca_certificate" {
+  description = "CA certificate that clients of Cache must trust."
+  value       = join("\n", google_redis_instance.cache.server_ca_certs[*].cert)
+}
+
 output "batch_worker_internal_ip" {
   description = "Internal IP of Batch worker."
   value       = google_compute_instance.batch_worker.network_interface[0].network_ip

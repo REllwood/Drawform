@@ -562,8 +562,8 @@ class _Builder:
     @staticmethod
     def _merge(first: Relation, other: Relation) -> None:
         first.line_ids += other.line_ids
-        if first.props.get("access") != other.props.get("access"):
-            first.props.pop("access", None)
+        if first.props.get("access", "readwrite") != other.props.get("access", "readwrite"):
+            first.props["access"] = "readwrite"
         # A connector without a path already covers every path.
         first.paths = [] if not first.paths or not other.paths else first.paths + [p for p in other.paths if p not in first.paths]
         if "protocol" in other.props:
@@ -640,6 +640,13 @@ class _Builder:
         path = props.pop("path", None)
         if path and not read_path(path).parts:
             path = None  # /* means every path, like no path at all.
+        if verb == "uses" and "access" not in props:
+            # The arrow shows which way messages travel.
+            leaves = directed and (a if line.target_arrow else b).id == dst.id
+            if dst.kind == "messaging.topic":
+                props["access"] = "read" if leaves else "write"
+            elif dst.kind == "messaging.queue" and leaves:
+                props["access"] = "read"
         return Relation(
             id=line.id,
             source=src.id,

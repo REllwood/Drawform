@@ -91,7 +91,6 @@ class AwsGenerator(BaseGenerator):
         self.bucket_policies: dict[str, list[dict[str, Any]]] = {}
         self.bucket_notifications: dict[str, Component] = {}
         self.queue_policies: dict[str, list[dict[str, Any]]] = {}
-        self.implicit_vpc: Optional[Component] = None
         self.key_services: dict[str, dict[str, Optional[Expr]]] = {}
 
     def _azs(self) -> Expr:
@@ -110,31 +109,9 @@ class AwsGenerator(BaseGenerator):
         vpc.set("tags", {"Name": self.res_name(c)})
         self.h[c.id].update(vpc=f"aws_vpc.{c.name}", az_counter={True: 0, False: 0}, subnets=[])
 
-    def _vpc_of(self, c: Component) -> Component:
-        """The VPC a component is placed in. One is added when none is drawn."""
-        if "home" not in self.h[c.id]:
-            vpc = self.within(c, "network.vpc")
-            if vpc is None:
-                vpcs = self.of("network.vpc") + ([self.implicit_vpc] if self.implicit_vpc else [])
-                ends = [self.arch.get(r.target if r.source == c.id else r.source) for r in self.relations if c.id in (r.source, r.target)]
-                near = {v.id: v for v in (self.within(e, "network.vpc") for e in ends if e is not None) if v is not None}
-                if len(vpcs) > 1 and len(near) != 1:
-                    self.warn("ambiguous-vpc", f'"{self.label(c)}" is not inside a VPC and the diagram has several, so it was placed in "{self.label(vpcs[0])}"', c)
-                vpc = next(iter(near.values())) if len(near) == 1 else vpcs[0] if vpcs else self._implicit_vpc(c)
-            self.h[c.id]["home"] = vpc
-        return self.h[c.id]["home"]
-
-    def _same_vpc(self, a: Component, b: Component) -> bool:
-        return self._vpc_of(a) is self._vpc_of(b)
-
     def _implicit_vpc(self, reason: Component, with_subnets: bool = True) -> Component:
         if self.implicit_vpc is None:
-            vpc = Component(id="__aws_vpc__", kind="network.vpc", label="main", cloud="aws", name="main")
-            while any(c.name == vpc.name for c in self.comps):
-                vpc.name += "_vpc"
-            self.implicit_vpc = vpc
-            self.nets[vpc.id] = self.nets[""]
-            self.h[vpc.id]["alloc"] = self.h["implicit"]["alloc"]
+            vpc = self.new_network()
             self.build_network_vpc(vpc)
             if not with_subnets:
                 self.info("implicit-network", f'"{self.label(reason)}" is not inside a VPC and none is drawn, so a VPC was added', reason)
@@ -630,7 +607,9 @@ class AwsGenerator(BaseGenerator):
     def _role_with_attachments(self, c: Component, service: str, suffix: str = "", managed: tuple[str, ...] = ()) -> tuple[str, list[Expr]]:
         name = c.name + (f"_{suffix}" if suffix else "")
         role = self.m.resource("iam", "aws_iam_role", name, c)
-        role.set("name_prefix", template(Expr("substr(var.name_prefix, 0, 12)"), "-" + self.slug(c, 16) + "-"))
+        # AWS allows 38 characters before the random part it adds.
+        stem = f"{self.slug(c, 23 - len(suffix))}-{suffix}" if suffix else self.slug(c, 16)
+        role.set("name_prefix", template(Expr("substr(var.name_prefix, 0, 12)"), f"-{stem}-"))
         role.set(
             "assume_role_policy",
             jsonencode(
@@ -887,7 +866,7 @@ class AwsGenerator(BaseGenerator):
             fn.set("filename", var)
             fn.set("source_code_hash", Expr(f"filebase64sha256({var.text})"))
         fn.set("architectures", ["arm64"])
-        fn.set("memory_size", min(max(c.int_prop("memory", 256), 128), 10240))
+        fn.set("memory_size", self.bounded(c, "memory", 256, 128, 10240))
         fn.set("timeout", 30)
         env = fn.block("environment")
         env_vars: dict[str, Any] = {}
@@ -1010,11 +989,13 @@ class AwsGenerator(BaseGenerator):
         self.m.output(f"{c.name}_domain_name", Expr(f"aws_cloudfront_distribution.{d.labels[1]}.domain_name"), f"Domain name of {self.label(c)}.")
 
     def build_edge_dns(self, c: Component) -> None:
-        domain = c.props.get("domain") or _domain_in(c.label)
+        domain = self.zone_domain(c)
+        if self.merged_zone(c, domain):
+            return
         z = self.m.resource("edge", "aws_route53_zone", c.name, c)
         z.set("name", domain or self.m.variable(f"{c.name}_domain", "string", f"Domain name for the {self.label(c)} hosted zone.", has_default=False))
         addr = f"aws_route53_zone.{z.labels[1]}"
-        self.h[c.id].update(zone=addr, domain=domain, records=set())
+        self.h[c.id].update(zone=addr)
         self.m.output(f"{c.name}_name_servers", Expr(addr + ".name_servers"), f"Name servers for {self.label(c)}.")
 
     # -------------------------------------------------------------- relations
@@ -1064,8 +1045,11 @@ class AwsGenerator(BaseGenerator):
             self._statement(src, actions + ["sqs:GetQueueAttributes", "sqs:GetQueueUrl"], [Expr(hd["queue"] + ".arn")], sid)
             self._env(src, self.env_name(dst, "QUEUE_URL"), Expr(hd["queue"] + ".url"))
         elif dst.kind == "messaging.topic":
-            if access == "read":
-                return self.unwired(rel, "a topic pushes its messages. Draw the arrow from the topic, or put a queue between them")
+            if access != "write":
+                why = "a topic pushes its messages to functions and queues. Put a queue between them, so there is something to read from"
+                if access == "read":
+                    return self.unwired(rel, why)
+                self.warn("one-way", f'"{self.label(src)}" may publish to "{self.label(dst)}" but receives nothing from it, because {why}', src)
             self._statement(src, ["sns:Publish"], [Expr(hd["topic"] + ".arn")], sid)
             self._env(src, self.env_name(dst, "TOPIC_ARN"), Expr(hd["topic"] + ".arn"))
         elif dst.kind == "security.secret":
@@ -1090,8 +1074,7 @@ class AwsGenerator(BaseGenerator):
             return self.unwired(rel, "the function is not in the VPC")
         if not self._same_vpc(src, dst):
             return self.unwired(rel, "they are in different VPCs, and drawform does not generate peering")
-        if rel.props.get("port") and int(rel.props["port"]) != port:
-            self.warn("port-mismatch", f'The connector from "{self.label(src)}" to "{self.label(dst)}" says port {rel.props["port"]}, but "{self.label(dst)}" listens on {port}. Port {port} was opened', dst)
+        self.check_port(rel, src, dst, port)
         self.allow(dst, port, src, f"{self.label(src)} to {self.label(dst)}")
         self._env(src, self.env_name(dst, "HOST"), self.h[dst.id]["endpoint"])
         secret = self.h[dst.id].get("secret")
@@ -1178,11 +1161,17 @@ class AwsGenerator(BaseGenerator):
         pool = hl["pools"].get(key)
         if pool is None:
             ttype = {"compute.function": "lambda", "compute.container_service": "ip"}.get(dst.kind, "instance")
-            pool = hl["pools"][key] = {"tg": self._target_group(src, dst, ttype, port, hl["shared"][key] > 1), "paths": free, "port": port or hl["main_port"], "target": dst, "waiting": []}
+            pool = hl["pools"][key] = {"tg": self._target_group(src, dst, ttype, port, hl["shared"][key] > 1), "paths": free, "port": port or hl["main_port"], "target": dst, "waiting": [], "attached": {dst.id}}
+            known = False
         else:
-            self.m.addresses[dst.id].append(pool["tg"])
+            known = dst.id in pool["attached"]
+            pool["attached"].add(dst.id)
+            if not known:
+                self.m.addresses[dst.id].append(pool["tg"])
             pool["paths"] = pool["paths"] | free if pool["paths"] and free else set()
         tg = pool["tg"]
+        if known:
+            return self.effect(rel, "another path to the same target group")
         if dst.kind == "compute.function":
             perm = self._invoke_permission("edge", src, dst, "elasticloadbalancing.amazonaws.com", Expr(tg + ".arn"))
         if dst.kind in ("compute.vm", "compute.function"):
@@ -1227,6 +1216,18 @@ class AwsGenerator(BaseGenerator):
         if not new:
             return self.unwired(rel, f"route {keys[0]} is already used")
         ha["routes"].update(new)
+        integration = ha.setdefault("integrations", {}).get(dst.id) or self._api_integration(api, dst)
+        ha["integrations"][dst.id] = integration
+        for key in new:
+            route = self.m.resource("edge", "aws_apigatewayv2_route", f"{api.name}_{dst.name}")
+            route.set("api_id", Expr(ha["api"] + ".id"))
+            route.set("route_key", key)
+            route.set("target", Expr(f'"integrations/${{{integration}.id}}"'))
+        self.effect(rel, f"API route {', '.join(new)}")
+
+    def _api_integration(self, api: Component, dst: Component) -> str:
+        """How one API reaches one target. Every route to that target shares it."""
+        ha, hl = self.h[api.id], self.h[dst.id]
         integ = self.m.resource("edge", "aws_apigatewayv2_integration", f"{api.name}_{dst.name}")
         integ.set("api_id", Expr(ha["api"] + ".id"))
         if dst.kind == "compute.function":
@@ -1250,12 +1251,7 @@ class AwsGenerator(BaseGenerator):
                 integ.set("integration_uri", Expr(hl["listener"] + ".arn"))
                 if hl["https"]:
                     integ.block("tls_config").set("server_name_to_verify", self._lb_host(dst))
-        for key in new:
-            route = self.m.resource("edge", "aws_apigatewayv2_route", f"{api.name}_{dst.name}")
-            route.set("api_id", Expr(ha["api"] + ".id"))
-            route.set("route_key", key)
-            route.set("target", Expr(f'"integrations/${{aws_apigatewayv2_integration.{integ.labels[1]}.id}}"'))
-        self.effect(rel, f"API route {', '.join(new)}")
+        return f"aws_apigatewayv2_integration.{integ.labels[1]}"
 
     def _vpc_link(self, api: Component, lb: Component) -> str:
         """One link per API and VPC, let into the load balancer's security group."""
@@ -1402,16 +1398,13 @@ class AwsGenerator(BaseGenerator):
         hz, hd = self.h[src.id], self.h[dst.id]
         if dst.kind == "edge.api_gateway":
             return self.unwired(rel, "an API gateway needs a custom domain and certificate, which drawform does not generate")
-        wanted, zone = _domain_in(rel.label), hz["domain"]
-        if wanted and zone and wanted != zone and not wanted.endswith("." + zone):
-            return self.unwired(rel, f"{wanted} is not inside the zone {zone}")
-        name = "" if wanted == zone else wanted or ("" if "" not in hz["records"] else self.slug(dst))
-        if name in hz["records"]:
-            return self.unwired(rel, f"the zone already has a record for {wanted or name}")
-        hz["records"].add(name)
+        found = self.record_name(rel, src, dst)
+        if found is None:
+            return
+        name, full = found
         rec = self.m.resource("edge", "aws_route53_record", f"{src.name}_{dst.name}")
         rec.set("zone_id", Expr(hz["zone"] + ".zone_id"))
-        rec.set("name", Expr(f"{hz['zone']}.name") if not name else wanted or Expr(f'"{name}.${{{hz["zone"]}.name}}"'))
+        rec.set("name", Expr(f"{hz['zone']}.name") if not name else name if full else Expr(f'"{name}.${{{hz["zone"]}.name}}"'))
         rec.set("type", "A")
         if dst.kind == "compute.vm" and "instance" in hd:
             rec.set("ttl", 300)
@@ -1673,12 +1666,3 @@ def _policy(statements: list[dict[str, Any]]) -> Expr:
         st["Sid"] = sid
     return jsonencode({"Version": "2012-10-17", "Statement": statements})
 
-
-def _domain_in(text: str) -> Optional[str]:
-    m = re.search(r"\b((?:[a-z0-9-]+\.)+[a-z]{2,})\b", (text or "").lower())
-    if not m:
-        return None
-    candidate = m.group(1)
-    if re.fullmatch(r"[a-z]+\d*\.(?:nano|micro|small|medium|large|xlarge|\d+xlarge|metal)", candidate):
-        return None
-    return candidate

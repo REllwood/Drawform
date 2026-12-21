@@ -9,7 +9,7 @@ resource "google_artifact_registry_repository" "artifact_registry" {
 resource "google_compute_instance" "bastion" {
   name         = "${var.name_prefix}-bastion"
   machine_type = "e2-small"
-  zone         = "us-central1-b"
+  zone         = "${var.region}-b"
   tags         = ["bastion"]
 
   boot_disk {
@@ -43,7 +43,7 @@ resource "google_compute_instance" "bastion" {
 resource "google_compute_instance_template" "web_mig" {
   name_prefix  = "${var.name_prefix}-web-mig-"
   machine_type = "e2-standard-2"
-  tags         = ["web-firewall"]
+  tags         = ["web-mig", "web-firewall"]
 
   disk {
     source_image = "debian-cloud/debian-12"
@@ -86,7 +86,7 @@ resource "google_compute_region_instance_group_manager" "web_mig" {
   }
 
   named_port {
-    name = "http"
+    name = "port-80"
     port = 80
   }
 }
@@ -125,14 +125,18 @@ resource "google_container_cluster" "platform" {
     channel = "REGULAR"
   }
 
-  depends_on = [google_project_service.container]
+  depends_on = [
+    google_project_service.container,
+    google_project_iam_member.platform_nodes_logging_logwriter,
+    google_project_iam_member.platform_nodes_monitoring_metricwriter,
+  ]
 }
 
 resource "google_container_node_pool" "platform" {
   name       = "default"
   cluster    = google_container_cluster.platform.id
   location   = var.region
-  node_count = 3
+  node_count = 1
 
   node_config {
     machine_type    = "e2-standard-2"
@@ -149,7 +153,7 @@ resource "google_cloud_run_v2_service" "partner_svc" {
   name                = "${var.name_prefix}-partner-svc"
   location            = var.region
   deletion_protection = false
-  ingress             = "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"
+  ingress             = "INGRESS_TRAFFIC_ALL"
 
   template {
     service_account = google_service_account.partner_svc.email
@@ -179,13 +183,13 @@ resource "google_cloud_run_v2_service" "partner_svc" {
       }
 
       env {
-        name  = "WORK_QUEUE_SUBSCRIPTION"
-        value = google_pubsub_subscription.work_queue.id
+        name  = "EVENTS_TOPIC"
+        value = google_pubsub_topic.events.id
       }
 
       env {
-        name  = "EVENTS_TOPIC"
-        value = google_pubsub_topic.events.id
+        name  = "WORK_QUEUE_SUBSCRIPTION"
+        value = google_pubsub_subscription.work_queue.id
       }
     }
   }
@@ -274,18 +278,22 @@ resource "google_cloudfunctions2_function" "resizer" {
     google_project_service.run,
     google_project_service.artifactregistry,
     google_project_service.eventarc,
+    google_project_service.pubsub,
+    google_project_iam_member.resizer_eventarc_eventreceiver,
+    google_project_iam_member.gcs_pubsub_publisher,
   ]
 
   event_trigger {
-    trigger_region        = var.region
-    event_type            = "google.cloud.storage.object.v1.finalized"
-    retry_policy          = "RETRY_POLICY_RETRY"
-    service_account_email = google_service_account.resizer.email
+    trigger_region = var.region
+    event_type     = "google.cloud.storage.object.v1.finalized"
 
     event_filters {
       attribute = "bucket"
       value     = google_storage_bucket.uploads.name
     }
+
+    retry_policy          = "RETRY_POLICY_RETRY"
+    service_account_email = google_service_account.resizer.email
   }
 }
 

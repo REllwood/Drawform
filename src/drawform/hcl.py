@@ -248,6 +248,11 @@ def jsonencode(value: Any) -> Any:
 
 
 def _attr_lines(key: str, value: Any, level: int) -> list[_Line]:
+    if isinstance(value, Expr) and "\n" in value.text:
+        # Written by hand over several lines, already indented relative to its own first line.
+        first, *rest = value.text.split("\n")
+        steps = [(len(line) - len(line.lstrip())) // len(INDENT) for line in rest]
+        return [(level, None, f"{key} = {first}"), *((level + step, None, line.strip()) for step, line in zip(steps, rest))]
     if not isinstance(value, _Wrapped) and _fits_inline(value):
         return [(level, key, _inline(value))]
     opener, inner, closer = _value_lines(value, level)

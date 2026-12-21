@@ -5,10 +5,11 @@
     "gcp"
   ],
   "summary": {
-    "infos": 7,
+    "infos": 12,
     "lines_applied": 8,
     "shapes_actor": 1,
-    "shapes_resource": 8
+    "shapes_resource": 8,
+    "warnings": 1
   },
   "shapes": [
     {
@@ -26,9 +27,9 @@
       "addresses": [
         "google_service_account.legacy_app",
         "google_compute_instance.legacy_app",
-        "google_compute_instance_group.legacy_app",
         "google_project_iam_member.legacy_app_cloudsql_client",
-        "google_project_iam_member.legacy_app_cloudsql_instanceuser"
+        "google_project_iam_member.legacy_app_cloudsql_instanceuser",
+        "google_compute_instance_group.legacy_app"
       ]
     },
     {
@@ -80,7 +81,11 @@
       ],
       "addresses": [
         "google_service_account.apps_cluster_workload",
-        "google_container_cluster.apps_cluster"
+        "google_service_account.apps_cluster_nodes",
+        "google_container_cluster.apps_cluster",
+        "google_project_iam_member.apps_cluster_nodes_logging_logwriter",
+        "google_project_iam_member.apps_cluster_nodes_monitoring_metricwriter",
+        "google_project_iam_member.apps_cluster_nodes_artifactregistry_reader"
       ]
     },
     {
@@ -132,9 +137,9 @@
       "addresses": [
         "google_service_account.accounts_api",
         "google_cloud_run_v2_service.accounts_api",
-        "google_cloud_run_v2_service_iam_member.accounts_api_public",
         "google_project_iam_member.accounts_api_cloudsql_client",
-        "google_project_iam_member.accounts_api_cloudsql_instanceuser"
+        "google_project_iam_member.accounts_api_cloudsql_instanceuser",
+        "google_compute_region_network_endpoint_group.accounts_api"
       ]
     },
     {
@@ -219,7 +224,7 @@
       "verb": "routes",
       "direction": "as drawn",
       "effects": [
-        "load balancer backend google_compute_backend_service.front_lb_legacy_app"
+        "backend service of \"Front LB\""
       ],
       "evidence": [
         "\"Front LB\" routes \"Legacy app\" (as drawn)"
@@ -233,7 +238,7 @@
       "verb": "routes",
       "direction": "as drawn",
       "effects": [
-        "load balancer backend google_compute_backend_service.front_lb_accounts_api"
+        "backend service of \"Front LB\""
       ],
       "evidence": [
         "\"Front LB\" routes \"Accounts API\" (as drawn)"
@@ -261,7 +266,7 @@
       "verb": "connects",
       "direction": "as drawn",
       "effects": [
-        "reaches Memorystore over the VPC"
+        "reaches Memorystore over the VPC network"
       ],
       "evidence": [
         "\"Apps cluster\" connects \"Sessions\" (as drawn)"
@@ -285,22 +290,36 @@
   "findings": [
     {
       "level": "info",
-      "code": "sql-public-ip",
-      "message": "\"Accounts\" has a public IP with no authorised networks, so only the Cloud SQL connectors and Auth Proxy can reach it. Draw it inside a VPC for private IP",
+      "code": "implicit-network",
+      "message": "\"Accounts\" needs a VPC network and none is drawn, so one was added",
       "shape_id": "sql",
       "page_id": "p1"
     },
     {
       "level": "info",
-      "code": "implicit-network",
-      "message": "\"Sessions\" needs a VPC network and none is drawn, so one was added",
+      "code": "redis-tls",
+      "message": "\"Sessions\" accepts only TLS, on port 6378. Clients need its CA certificate, which is an output",
       "shape_id": "redis",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "placeholder-image",
+      "message": "\"Legacy app\" starts plain Debian 12 with nothing listening. Set shape data image=... or install your software",
+      "shape_id": "vm",
       "page_id": "p1"
     },
     {
       "level": "info",
       "code": "workload-identity",
       "message": "\"Apps cluster\": grants from connectors go to the google_service_account.apps_cluster_workload service account. Bind it to a Kubernetes service account with Workload Identity",
+      "shape_id": "gke",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "public-endpoint",
+      "message": "\"Apps cluster\": the Kubernetes API is reachable from the internet and protected by IAM. Limit it with tf.master_authorized_networks_config",
       "shape_id": "gke",
       "page_id": "p1"
     },
@@ -313,16 +332,23 @@
     },
     {
       "level": "info",
-      "code": "public-invoker",
-      "message": "\"Accounts API\" allows unauthenticated calls because users or a load balancer reach it. Organisation policies may block allUsers",
+      "code": "vpc-egress",
+      "message": "\"Accounts API\" is not drawn inside a subnet, but \"Accounts\" has only a private address, so it gets an outbound connection to that network",
       "shape_id": "run",
       "page_id": "p1"
     },
     {
       "level": "info",
       "code": "cdn-on-lb",
-      "message": "\"Cloud CDN\" is Cloud CDN switched on for the load balancer it points at",
+      "message": "\"Cloud CDN\" is Cloud CDN switched on for the load balancer \"Front LB\"",
       "shape_id": "cdn",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "sql-grants",
+      "message": "\"Accounts\": its IAM database users start without privileges. Sign in as an administrator once and GRANT them access to their tables",
+      "shape_id": "sql",
       "page_id": "p1"
     },
     {
@@ -331,6 +357,27 @@
       "message": "\"Front LB\" listens on HTTP port 80. Add a managed certificate and HTTPS proxy for production",
       "shape_id": "lb",
       "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "public-invoker",
+      "message": "\"Accounts API\" allows unauthenticated calls because users or a load balancer reach it. Organisation policies may block allUsers",
+      "shape_id": "run",
+      "page_id": "p1"
+    },
+    {
+      "level": "warning",
+      "code": "no-egress",
+      "message": "\"Legacy app\" has no public IP and its network has no Cloud NAT, so it can reach Google APIs but not the internet. Draw a NAT gateway if it needs to",
+      "shape_id": "vm",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "project-setup",
+      "message": "Before the first apply, enable two APIs that Terraform itself needs: gcloud services enable cloudresourcemanager.googleapis.com serviceusage.googleapis.com",
+      "shape_id": null,
+      "page_id": null
     }
   ]
 }

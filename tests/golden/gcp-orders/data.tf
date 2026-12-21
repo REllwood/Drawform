@@ -24,6 +24,10 @@ resource "google_storage_bucket" "web_assets" {
   versioning {
     enabled = true
   }
+
+  website {
+    main_page_suffix = "index.html"
+  }
 }
 
 resource "google_firestore_database" "sessions" {
