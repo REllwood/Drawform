@@ -118,7 +118,7 @@
       "variant": null,
       "confidence": 0.98,
       "evidence": [
-        "shape \"ResAmazonVPCNATGatewayAWS2024\" is \"nat gateway\"",
+        "shape \"ResAmazonVPCNATGatewayAWS2024\" is \"amazon vpc nat gateway\"",
         "label \"NAT\" names \"nat\""
       ],
       "addresses": [

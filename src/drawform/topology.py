@@ -96,8 +96,8 @@ def _line_props(text: str) -> dict[str, str]:
     props: dict[str, str] = {}
     if not text.strip():
         return props
-    if m := catalog.PORT.search(text):
-        props["port"] = m.group(1)
+    if port := catalog.port_in(text):
+        props["port"] = str(port)
     if m := _PATH.search(text):
         props["path"] = m.group(1)
     words = set(catalog.tokens(text))
