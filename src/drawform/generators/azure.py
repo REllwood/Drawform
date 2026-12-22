@@ -356,11 +356,10 @@ class AzureGenerator(BaseGenerator):
         return f"azurerm_network_security_group.{nsg.labels[1]}"
 
     def _own_nsg(self, c: Component) -> Optional[Component]:
-        """A security group drawn directly around a server, inside its subnet."""
-        for box in self.arch.ancestors(self._pattern(c)):
-            if box.cloud == "azure" and box.kind in ("network.security_group", "network.subnet"):
-                return box if box.kind == "network.security_group" else None
-        return None
+        """A security group drawn directly around a server, inside its subnet. One around the subnet already guards the server."""
+        server = self._pattern(c)
+        box, subnet = self.within(server, "network.security_group"), self.within(server, "network.subnet")
+        return None if box is None or subnet is not None and box in self.arch.ancestors(subnet) else box
 
     def open(self, info: dict[str, Any], port: Union[int, str], source: str, why: str, own: Optional[Component] = None, optional: bool = False) -> None:
         """Let traffic into a subnet. Traffic inside the network needs no rule, because Azure allows it by default.
@@ -456,6 +455,13 @@ class AzureGenerator(BaseGenerator):
     def build_network_internet_gateway(self, c: Component) -> None:
         self.info("default-route", f'"{self.label(c)}" needs no resource: subnets in Azure reach the internet by default', c)
 
+    def _shared(self, key: str, what: str, c: Component) -> None:
+        """A shared resource goes into the resource group of the first shape that needs it. Say so when another one is elsewhere."""
+        users = self.h["shared"].setdefault(key, [c])
+        if len(users) == 1 and self.rg_name(users[0]).text != self.rg_name(c).text:
+            users.append(c)
+            self.info("shared-resource-group", f'{what} serves several resource groups, and is in the one of "{self.label(users[0])}"', users[0])
+
     def _private_dns(self, c: Component, zone: str, vnet: Component) -> tuple[str, str]:
         """A private DNS zone and its link to one network. Returns both addresses."""
         name = snake(zone.replace(".", "_"))
@@ -464,6 +470,7 @@ class AzureGenerator(BaseGenerator):
             z.set("name", zone)
             z.set("resource_group_name", self.rg_name(c))
             self._tags(z)
+        self._shared(name, f"The private DNS zone {zone}", c)
         links = self.h["dns_links"]
         if (name, vnet.id) not in links:
             other = any(key[0] == name for key in links)
@@ -1088,6 +1095,7 @@ class AzureGenerator(BaseGenerator):
             self._tags(env)
             self.needs("app")
             self.h["environments"][key] = f"azurerm_container_app_environment.{env.labels[1]}"
+        self._shared(self.h["environments"][key], "The Container Apps environment", c)
         return self.h["environments"][key]
 
     def _cpu_memory(self, c: Component) -> tuple[float, str]:
@@ -1127,7 +1135,9 @@ class AzureGenerator(BaseGenerator):
         ports = self.connector_ports(c, "routes", "origin")
         ing = app.block("ingress")
         ing.set("external_enabled", False)
-        ing.set("target_port", c.int_prop("port", min(ports) if ports else 80))
+        port = c.int_prop("port", min(ports) if ports else 80)
+        ing.set("target_port", port)
+        self.listens[c.id].add(port)
         tw = ing.block("traffic_weight")
         tw.set("percentage", 100)
         tw.set("latest_revision", True)
@@ -1545,6 +1555,7 @@ class AzureGenerator(BaseGenerator):
             rule.set("loadbalancer_id", Expr(addr + ".id"))
             rule.set("protocol", "Tcp")
             rule.set("frontend_port", pool["front"])
+            self.listens[c.id].add(pool["front"])
             rule.set("backend_port", port)
             rule.set("frontend_ip_configuration_name", "frontend")
             rule.set("backend_address_pool_ids", [bp_id])
@@ -1586,6 +1597,7 @@ class AzureGenerator(BaseGenerator):
         fp = ag.block("frontend_port")
         fp.set("name", "http")
         fp.set("port", hl["front"])
+        self.listens[c.id].add(hl["front"])
         fic = ag.block("frontend_ip_configuration")
         fic.set("name", "public")
         fic.set("public_ip_address_id", Expr(hl["pip"] + ".id"))

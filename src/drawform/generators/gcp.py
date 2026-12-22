@@ -733,7 +733,9 @@ class GcpGenerator(BaseGenerator):
             self.info("placeholder-image", f'"{self.label(c)}" runs Google\'s sample "hello" image. Set shape data image=... to deploy your own', c)
         # Callers always arrive on port 443, so only the routes behind it say where the container listens.
         ports = self.connector_ports(c, "routes", "origin")
-        cont.block("ports").set("container_port", c.int_prop("port", min(ports) if ports else 8080))
+        port = c.int_prop("port", min(ports) if ports else 8080)
+        cont.block("ports").set("container_port", port)
+        self.listens[c.id].add(port)
         cpu, mb = self._cpu_memory(c, 512)
         cont.block("resources").set("limits", {"cpu": str(cpu), "memory": f"{mb}Mi"})
         sub = self._private_subnet(c)
@@ -1287,6 +1289,7 @@ class GcpGenerator(BaseGenerator):
         fr.set("name", self.res_name(c))
         fr.set("target", Expr(f"google_compute_target_http_proxy.{proxy.labels[1]}.id"))
         fr.set("port_range", str(hl["port"]))
+        self.listens[c.id].add(hl["port"])
         fr.set("ip_address", Expr(f"google_compute_global_address.{addr.labels[1]}.id"))
         fr.set("load_balancing_scheme", "EXTERNAL_MANAGED")
         fr.set("ip_protocol", "TCP")

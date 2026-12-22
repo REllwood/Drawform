@@ -152,6 +152,21 @@ class ChoiceTests(unittest.TestCase):
         self.assertNotIn("placed-in-subnet", codes(r))
         self.assertRegex(terraform(r), r"subnet_ids += \[aws_subnet.data_a.id, aws_subnet.data_b.id\]")
 
+    def test_a_zone_box_inside_a_zone_box(self):
+        outer, inner = shape("o", "availability_zone", "Zone", "azure", zone="b"), shape("i", "availability_zone", "Rack", "azure", ["o"])
+        server = shape("v", "vm", "Server", "azure", ["i", "o"])
+        for order in ([outer, inner, server], [server, inner, outer]):
+            self.assertRegex(terraform(convert(order)), r'zone +?= "2"', [s.id for s in order])
+
+    def test_things_shared_by_two_resource_groups(self):
+        for service, shared in (("database.cache", "azurerm_private_dns_zone"), ("container_service", "azurerm_container_app_environment")):
+            for groups, said in ((("one", "two", "two"), 1), (("one", "one", "one"), 0)):
+                with self.subTest(service=service, groups=groups):
+                    r = convert([shape("one", "resource_group", "One", "azure"), shape("two", "resource_group", "Two", "azure"), shape("n", "vpc", "Net", "azure", ["one"]),
+                                 *(shape(f"c{i}", service, f"Part {i}", "azure", [g, "n"]) for i, g in enumerate(groups))])
+                    self.assertEqual(terraform(r).count(f'resource "{shared}"'), 1)
+                    self.assertEqual(sum(f.code == "shared-resource-group" and '"Part 0"' in f.message for f in r.report.findings), said)
+
     def test_a_load_balancer_that_uses_two_zones_of_three(self):
         r = convert([shape("n", "vpc", "Net"), *(shape(z, "subnet", f"Public {z}", inside=["n"], zone=z) for z in "abc"), shape("lb", "load_balancer", "Front", inside=["n"], public="true")])
         self.assertRegex(self.message(r, "placed-in-subnet"), '"Front".*"Public a" and "Public b"')

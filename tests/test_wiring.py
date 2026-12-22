@@ -167,27 +167,45 @@ class DnsAndEdgeTests(unittest.TestCase):
 
 
 class PortTests(unittest.TestCase):
+    def check(self, cloud, a, b, ports, **own):
+        """Join two services by one connector per port, and require every port in the Terraform or in the report."""
+        around = [shape("n", "vpc", "Net", cloud), shape("s", "subnet", "Sub", cloud, ["n"], public="true"), shape("t", "vm", "Target", cloud, ["n", "s"]), shape("o", "storage.object", "Files", cloud)]
+        ends, behind = [], []
+        for i, kind, data in [("b", b, own), *((source, a, {}) for source, _ in ports)]:
+            if any(e.id == i for e in ends):
+                continue
+            ends.append(shape(i, kind, f"Shape {i}", cloud, ["n", "s"] if kind in ("compute.vm", "compute.autoscaling", "compute.container_service") else [], **data))
+            if kind in ("edge.cdn", "edge.load_balancer"):
+                behind.append(line(i, "o" if kind == "edge.cdn" else "t"))
+        try:
+            r = convert(around + ends, [line(source, "b", f":{port}") for source, port in ports] + behind)
+        except drawform.ConversionError:
+            return 0
+        if any(d.status != "applied" for d in r.report.relations if ":" in d.line_id):
+            return 0
+        tf, said = terraform(r), " ".join(f.message for f in r.report.findings)
+        with self.subTest(cloud=cloud, a=a, b=b, ports=ports, own=own):
+            for _, port in ports:
+                self.assertTrue(port in tf or port in said, f"{port} is lost. {said}")
+                self.assertFalse(port in tf and f"names port {port}, which has no effect" in said, said)
+        return 1
+
     def test_a_port_on_a_connector_is_used_or_mentioned(self):
-        """Every service joined to every other one, by a connector that names a port."""
         kinds = [k for k in catalog.KINDS if k not in ("network.vpc", "network.subnet")]
-        wired = 0
-        for cloud, a, b in itertools.product(CLOUDS, kinds, kinds):
-            around = [shape("n", "vpc", "Net", cloud), shape("s", "subnet", "Sub", cloud, ["n"], public="true"), shape("t", "vm", "Target", cloud, ["n", "s"]), shape("o", "storage.object", "Files", cloud)]
-            ends = [shape(i, k, f"Shape {i}", cloud, ["n", "s"] if k in ("compute.vm", "compute.autoscaling", "compute.container_service") else []) for i, k in (("a", a), ("b", b))]
-            behind = [line(i, "o" if k == "edge.cdn" else "t") for i, k in (("a", a), ("b", b)) if k in ("edge.cdn", "edge.load_balancer")]
-            try:
-                r = convert(around + ends, [line("a", "b", ":4321"), *behind])
-            except drawform.ConversionError:
-                continue
-            decision = next(d for d in r.report.relations if d.line_id == "a>b:4321")
-            if decision.status != "applied":
-                continue
-            wired += 1
-            said, used = " ".join(f.message for f in r.report.findings), "4321" in terraform(r)
-            with self.subTest(cloud=cloud, a=a, b=b, verb=decision.verb):
-                self.assertTrue(used or "4321" in said, said)
-                self.assertFalse(used and "names port 4321, which has no effect" in said, said)
-        self.assertGreater(wired, 300)
+        self.assertGreater(sum(self.check(cloud, a, b, [("a", "4321")]) for cloud in CLOUDS for a in kinds for b in kinds), 300)
+
+    def test_a_port_that_another_one_overrules_is_mentioned(self):
+        kinds = [k for k in catalog.KINDS if k not in ("network.vpc", "network.subnet")]
+        for cloud, a, b in itertools.product(CLOUDS, ("actor.user", "edge.cdn", "edge.load_balancer", "edge.api_gateway"), kinds):
+            self.check(cloud, a, b, [("a", "4321")], port="5999")
+            self.check(cloud, a, b, [("a", "4321"), ("z", "5999")])
+            self.check(cloud, a, b, [("a", "5999"), ("a", "4321")])
+
+    def test_users_on_both_web_ports_get_https_and_a_redirect(self):
+        r = convert([shape("u", "user", "Users"), shape("lb", "load_balancer", "Front"), shape("n", "vpc", "Net"), shape("v", "vm", "Web", inside=["n"])],
+                    [line("u", "lb", ":80"), line("u", "lb", ":443"), line("lb", "v", ":8080")])
+        self.assertEqual(sorted(re.findall(r'aws_lb_listener" "\w+" \{\n.*\n +port +?= (\d+)', terraform(r))), ["443", "80"])
+        self.assertNotIn("port-mismatch", codes(r))
 
     def test_the_https_port_needs_no_warning(self):
         r = convert([shape("f", "function", "Resize"), shape("b", "bucket", "Images")], [line("f", "b", ":443")])
@@ -230,6 +248,15 @@ class IdentityTests(unittest.TestCase):
 
 
 class AzureTests(unittest.TestCase):
+    def test_a_security_group_around_the_subnet_is_not_attached_twice(self):
+        group, subnet = shape("g", "security_group", "Web only", "azure", ["n", "s"]), shape("s", "subnet", "Web", "azure", ["n", "g"])  # Each one claims to hold the other.
+        for service, own in (("vm", "azurerm_network_interface_security_group_association"), ("compute.autoscaling", "      network_security_group_id")):
+            for inside in (["s", "g", "n"], ["g", "s", "n"]):
+                with self.subTest(service=service, inside=inside):
+                    tf = terraform(convert([shape("n", "vpc", "Net", "azure"), group, subnet, shape("v", service, "Server", "azure", inside)]))
+                    self.assertIn("azurerm_subnet_network_security_group_association", tf)
+                    self.assertNotIn(own, tf)
+
     def test_a_delegated_subnet_is_not_shared(self):
         r = convert(network("azure", shape("d", "database.sql", "Db", "azure", ["net", "priv0"], engine="postgres"), shape("w", "vm", "Web", "azure", ["net", "priv0"])), [line("w", "d")])
         self.assertIn("moved-subnet", codes(r))

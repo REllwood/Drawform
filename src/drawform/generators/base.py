@@ -306,6 +306,8 @@ class BaseGenerator:
         """Handles per component id: references other builders need."""
         self.skipped: set[str] = set()
         """Components that were not generated, so connectors to them are not wired."""
+        self.listens: dict[str, set[int]] = defaultdict(set)
+        """The ports a load balancer or a managed container listens on, per component id."""
         self.implicit_vpc: Optional[Component] = None
 
     # -- helpers -------------------------------------------------------------
@@ -516,15 +518,25 @@ class BaseGenerator:
     PUBLIC_PORT_KINDS: tuple[str, ...] = ("compute.vm", "edge.load_balancer")
 
     def _check_unused_ports(self) -> None:
-        """Report a port that a wired connector names and its two ends cannot use. Managed services answer on 443, so that one needs no word."""
+        """Report every port that a wired connector names and nothing listens on."""
         wired = {d.line_id for d in self.report.relations if d.status == "applied"}
+        no_https = {f.shape_id for f in self.report.findings if f.code == "https-not-generated"}
         for rel in self.relations:
-            port, dst = rel.props.get("port"), self.arch.get(rel.target)
-            takes = {"connects": True, "ingress": dst.kind in self.PUBLIC_PORT_KINDS}.get(
-                rel.verb, rel.verb in ("routes", "origin") and dst.kind in ("compute.vm", "compute.autoscaling", "compute.container_service"))
-            if port and port != "443" and not takes and wired.intersection(rel.line_ids):
-                hint = f'. Set shape data port={port} on "{self.label(dst)}" if its container listens there' if dst.kind == "compute.container_service" and rel.verb == "ingress" else ""
-                self.warn("ignored-option", f'The connector from "{self.label(self.arch.get(rel.source))}" to "{self.label(dst)}" names port {port}, which has no effect between these two{hint}', dst)
+            if rel.verb == "connects" or not rel.props.get("port") or not wired.intersection(rel.line_ids):
+                continue  # check_port covers the connectors between servers and databases.
+            dst, listens = self.arch.get(rel.target), self.listens.get(rel.target, set())
+            takes = dst.kind in self.PUBLIC_PORT_KINDS if rel.verb == "ingress" else rel.verb in ("routes", "origin") and dst.kind in ("compute.vm", "compute.autoscaling", "compute.container_service", "edge.load_balancer")
+            for port in [rel.props["port"], *rel.other_ports]:
+                says = f'The connector from "{self.label(self.arch.get(rel.source))}" to "{self.label(dst)}" names port {port}'
+                if int(port) in listens or port == "443" and (not takes or dst.id in no_https):
+                    continue  # Managed services answer on 443, so that one needs no word.
+                if takes:
+                    used = sorted(listens or {int(rel.props["port"])})
+                    if int(port) not in used:
+                        self.warn("port-mismatch", f'{says}, but "{self.label(dst)}" is reached on {" and ".join(map(str, used))}, so {port} is not used', dst)
+                else:
+                    hint = f'. Set shape data port={port} on "{self.label(dst)}" if its container listens there' if dst.kind == "compute.container_service" else ""
+                    self.warn("ignored-option", f"{says}, which has no effect between these two{hint}", dst)
 
     def zone_domain(self, c: Component) -> Optional[str]:
         return c.props.get("domain") or domain_in(c.label)
@@ -657,8 +669,8 @@ class BaseGenerator:
                 self.unwired(rel, "one end was not generated")
                 continue
             handler(rel, self.arch.get(rel.source), self.arch.get(rel.target))
-        self._check_unused_ports()
         self.finish()
+        self._check_unused_ports()
         for c in self.comps:
             if c.id not in self.skipped and not c.props.get("absorbed_by"):
                 self._apply_shape_data(c)

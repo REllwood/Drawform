@@ -139,7 +139,7 @@ def contents(result):
     for name, text in result.files().items():
         for _, kind, _, body in BLOCK.findall(text) if name.endswith(".tf") else ():
             if kind.startswith("azurerm_api_management_api"):
-                body = re.sub(r"^  (?:name|api_name)\s.*$", "", body, flags=re.M)  # The first API of a target has the plain name, and a second one adds its path.
+                body = re.sub(r"^  (?:name|api_name|operation_id)\s.*$", "", body, flags=re.M)  # The first API of a target has the plain name, and a second one adds its path.
             body = re.sub(r'^\s+(?:description|priority|Sid|availability_zone)\s.*$|"[\d.]+/\d+"', "", body, flags=re.M)
             out[kind, " ".join(sorted(re.findall(r"[^\s,\[\]]+", body)))] += 1
     return out

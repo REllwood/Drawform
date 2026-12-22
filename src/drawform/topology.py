@@ -462,16 +462,15 @@ class _Builder:
                 if cont.kind == "scope.region" and cont.props.get("region"):
                     comp.props["region"] = cont.props["region"]
                     break
+        letters = {c.id: c.props["zone"] for c in self.components.values() if c.props.get("zone")}
         for comp in self.components.values():
-            if comp.props.get("zone"):
+            boxes = [cid for cid in comp.containers if self.components[cid].kind == "scope.zone"]
+            if comp.id in letters or not boxes:
                 continue
-            for cid in comp.containers:
-                cont = self.components[cid]
-                if cont.kind == "scope.zone":
-                    comp.props["zone_of"] = cont.id
-                    if cont.props.get("zone"):
-                        comp.props["zone"] = cont.props["zone"]
-                    break
+            comp.props["zone_of"] = boxes[0]
+            # A zone box without a letter of its own is in the zone of the box around it.
+            if letter := next((letters[cid] for cid in boxes if cid in letters), None):
+                comp.props["zone"] = letter
 
     # -- absorption: instances drawn inside an auto scaling group ---------------
 
@@ -585,7 +584,8 @@ class _Builder:
         label = rel.label if rel.verb == "alias" else None
         return rel.source, rel.target, rel.verb, port, label
 
-    def _merge(self, first: Relation, other: Relation) -> None:
+    @staticmethod
+    def _merge(first: Relation, other: Relation) -> None:
         first.line_ids += other.line_ids
         if first.props.get("access", "readwrite") != other.props.get("access", "readwrite"):
             first.props["access"] = "readwrite"
@@ -593,13 +593,8 @@ class _Builder:
         first.paths = [] if not first.paths or not other.paths else first.paths + [p for p in other.paths if p not in first.paths]
         if "protocol" in other.props:
             first.props.setdefault("protocol", other.props["protocol"])
-        if "port" in other.props:
-            ports = {first.props.get("port", other.props["port"]), other.props["port"]}
-            # Where a port has no effect, only an odd one is worth a finding, so it wins over 443.
-            first.props["port"] = min(ports, key=lambda p: (p == "443" and first.verb != "origin", int(p)))
-            if len(ports) > 1 and first.verb == "origin":
-                a, b = self.components[first.source], self.components[first.target]
-                self.report.add("warning", "port-mismatch", f'Two connectors from "{a.label or a.kind}" to "{b.label or b.kind}" name different ports, so the lower one, {first.props["port"]}, is used', b.id, b.page_id)
+        if ports := {p for p in (first.props.get("port"), other.props.get("port"), *first.other_ports) if p}:
+            first.props["port"], *first.other_ports = sorted(ports, key=int)
 
     def _relation(self, line: Line, decision: RelationDecision) -> tuple[Optional[Relation], Optional[Finding]]:
         """What one connector means. A problem comes back as a finding, not yet reported."""

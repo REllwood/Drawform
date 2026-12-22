@@ -943,7 +943,8 @@ class AwsGenerator(BaseGenerator):
             lb.set("drop_invalid_header_fields", True)
         addr = f"aws_lb.{lb.labels[1]}"
         routed = [(r, d) for r, d in ((r, self.arch.get(r.target)) for r in self.relations if r.source == c.id and r.verb == "routes") if not self._cannot_route(c, d)]
-        port = c.int_prop("port", 0) or min((int(r.props["port"]) for r in inbound if r.verb == "ingress" and r.props.get("port")), default=0)
+        # With users on both 80 and 443, port 80 redirects to HTTPS.
+        port = c.int_prop("port", 0) or min((int(r.props["port"]) for r in inbound if r.verb == "ingress" and r.props.get("port")), key=lambda p: (p != 443 or network, p), default=0)
         encrypted = port == 443 or c.props.get("protocol") == "https" or any(r.props.get("protocol") == "https" for r in inbound)
         # The main listener serves the usual web port when one is drawn, else the lowest.
         target_ports = {self._target_port(r, d) for r, d in routed if not r.paths or network} - {0}
@@ -1552,6 +1553,7 @@ class AwsGenerator(BaseGenerator):
         ls = self.m.resource("edge", "aws_lb_listener", name, c)
         ls.set("load_balancer_arn", Expr(hl["lb"] + ".arn"))
         ls.set("port", port)
+        self.listens[c.id].add(port)
         ls.set("protocol", protocol)
         why = {"cloudfront": "CloudFront origin-facing servers only", "internet": "Public traffic", "vpc": "Traffic from inside the VPC"}[hl["open_to"]]
         self.allow(c, port, hl["open_to"], why)

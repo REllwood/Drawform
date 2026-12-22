@@ -214,7 +214,7 @@ Every value is checked. One that makes no sense, such as port `70000` or a regio
 
 `drawform convert` writes the files it could generate and exits with status 1 when the report contains errors, for example a shape whose cloud is unknown. `drawform analyse` does the same without writing anything.
 
-`--strict` raises the confidence bar to 0.75 and fails the run, writing nothing, when the output might not match the diagram. That covers any error, everything that could not be read with certainty (a low-confidence match, an unsupported service or connector, an ambiguous arrow, unknown placement), and everything that was built differently from how it is drawn (an ignored path or option, another address range, a resource moved to another subnet, HTTP where HTTPS is drawn). The full list is `drawform.STRICT_CODES`. Warnings that are advice about the infrastructure, such as a password kept in state or a bucket made public for a CDN, do not fail a strict run. Use `--strict` in CI.
+`--strict` raises the confidence bar to 0.75 and fails the run, writing nothing, when the output might not match the diagram. That covers any error, everything that could not be read with certainty (a low-confidence match, an unsupported service or connector, an ambiguous arrow, unknown placement), and everything that was built differently from how it is drawn (an ignored path, port or option, another address range, a resource moved to another subnet, HTTP where HTTPS is drawn). The full list is `drawform.STRICT_CODES`. Warnings that are advice about the infrastructure, such as a password kept in state or a bucket made public for a CDN, do not fail a strict run. Use `--strict` in CI.
 
 ## Accuracy and limits
 

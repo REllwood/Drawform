@@ -90,6 +90,8 @@ class Relation:
     """URL paths on the connector label. Empty means every path."""
     line_ids: list[str] = field(default_factory=list)
     """Every connector this relation was read from."""
+    other_ports: list[str] = field(default_factory=list)
+    """Ports that repeated connectors name besides `props["port"]`, which is the lowest."""
 
 
 @dataclass
