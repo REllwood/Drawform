@@ -264,7 +264,7 @@ RESERVED_DATABASES = {
 
 def database_name(c: Component) -> str:
     """A database name that no engine reserves or creates by itself."""
-    name = snake(c.label or c.name, fallback="app")[:60]
+    name = snake(c.props.get("name") or c.label or c.name, fallback="app")[:60]
     return f"{name}_db" if name in RESERVED_DATABASES else name
 
 

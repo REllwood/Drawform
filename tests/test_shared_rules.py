@@ -112,6 +112,19 @@ class AddressTests(unittest.TestCase):
         self.assertEqual(str(pool.next()), "10.0.0.64/26")
 
 
+class StableNameTests(unittest.TestCase):
+    def test_a_named_shape_can_be_relabelled_without_replacing_anything(self):
+        kinds = ["bucket", "queue", "topic", "secret", "kms", "nosql", "function", "vm", "autoscaling", "container_service", "kubernetes", "database.sql", "cache", "container_registry", "subnet"]
+        for cloud in CLOUDS:
+            for kind in kinds:
+                with self.subTest(cloud=cloud, kind=kind):
+                    first, second = (
+                        re.sub(r'^ +(?:description|display_name) += .*\n', "", terraform(convert([shape("n", "vpc", "Net", cloud), shape("x", kind, label, cloud, ["n"], name="orders_main")])), flags=re.M)
+                        for label in ("First label", "Second one"))
+                    self.assertIn("orders", first)
+                    self.assertEqual(first, second)
+
+
 class AccessTests(unittest.TestCase):
     READ = {"aws": "secretsmanager:GetSecretValue", "gcp": "roles/secretmanager.secretAccessor", "azure": "Key Vault Secrets"}
     WRITE = {"aws": "secretsmanager:PutSecretValue", "gcp": "roles/secretmanager.secretVersionAdder", "azure": "Key Vault Secrets Officer"}

@@ -516,7 +516,7 @@ class _Builder:
         for comp in sorted(self.components.values(), key=lambda c: (snake(base(c)), len(c.id), c.id)):
             fallback = comp.kind.split(".", 1)[-1]
             comp.name = idents.claim(snake(base(comp), fallback=fallback))
-            comp.slug = slugs.claim(kebab(comp.props.get("resource_name") or comp.label or comp.name, fallback=fallback.replace("_", "-"), max_len=60))
+            comp.slug = slugs.claim(kebab(comp.props.get("resource_name") or comp.props.get("name") or comp.label or comp.name, fallback=fallback.replace("_", "-"), max_len=60))
 
     # -- relations -----------------------------------------------------------
 
