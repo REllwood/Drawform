@@ -1,5 +1,5 @@
 resource "aws_lb" "web_alb" {
-  name                       = trimsuffix(substr("${var.name_prefix}-web-alb", 0, 32), "-")
+  name                       = "${var.name_prefix}-web-alb"
   load_balancer_type         = "application"
   internal                   = false
   security_groups            = [aws_security_group.web_alb.id]
@@ -80,22 +80,14 @@ resource "aws_route53_record" "shop_example_com_cdn" {
 }
 
 resource "aws_cloudfront_origin_access_control" "cdn_static_assets" {
-  name                              = substr("${var.name_prefix}-static-assets", 0, 64)
+  name                              = "${var.name_prefix}-cdn-static-assets"
   origin_access_control_origin_type = "s3"
   signing_behavior                  = "always"
   signing_protocol                  = "sigv4"
 }
 
-data "aws_cloudfront_cache_policy" "caching_optimized" {
-  name = "Managed-CachingOptimized"
-}
-
-data "aws_cloudfront_cache_policy" "caching_disabled" {
-  name = "Managed-CachingDisabled"
-}
-
 resource "aws_lb_target_group" "web_alb_web_tier" {
-  name        = trimsuffix(substr("${var.name_prefix}-web-alb-web-tier", 0, 32), "-")
+  name        = "${local.short_prefix}-web-alb-web-tier"
   target_type = "instance"
   port        = 8080
   protocol    = "HTTP"
@@ -118,6 +110,14 @@ resource "aws_lb_listener" "web_alb_http" {
   }
 }
 
+data "aws_cloudfront_cache_policy" "caching_optimized" {
+  name = "Managed-CachingOptimized"
+}
+
 data "aws_cloudfront_origin_request_policy" "all_viewer" {
   name = "Managed-AllViewer"
+}
+
+data "aws_cloudfront_cache_policy" "caching_disabled" {
+  name = "Managed-CachingDisabled"
 }

@@ -19,18 +19,6 @@ resource "azurerm_subnet" "web" {
   address_prefixes     = ["10.0.0.0/24"]
 }
 
-resource "azurerm_network_security_group" "web" {
-  name                = "${var.name_prefix}-web-nsg"
-  resource_group_name = azurerm_resource_group.platform.name
-  location            = var.location
-  tags                = local.tags
-}
-
-resource "azurerm_subnet_network_security_group_association" "web" {
-  subnet_id                 = azurerm_subnet.web.id
-  network_security_group_id = azurerm_network_security_group.web.id
-}
-
 resource "azurerm_subnet" "data" {
   name                 = "data"
   resource_group_name  = azurerm_resource_group.platform.name
@@ -112,7 +100,7 @@ resource "azurerm_private_dns_zone" "mysql_flexible_server_private_mysql_databas
 }
 
 resource "azurerm_private_dns_zone_virtual_network_link" "mysql_flexible_server_private_mysql_database_azu" {
-  name                 = "${var.name_prefix}-mysql-flexible-server-private-mysql-database-azure-com"
+  name                 = "${var.name_prefix}-hub-link"
   private_dns_zone_id  = azurerm_private_dns_zone.mysql_flexible_server_private_mysql_database_azu.id
   virtual_network_id   = azurerm_virtual_network.hub.id
   registration_enabled = false
@@ -125,7 +113,7 @@ resource "azurerm_private_dns_zone" "privatelink_database_windows_net" {
 }
 
 resource "azurerm_private_dns_zone_virtual_network_link" "privatelink_database_windows_net" {
-  name                 = "${var.name_prefix}-privatelink-database-windows-net"
+  name                 = "${var.name_prefix}-hub-link"
   private_dns_zone_id  = azurerm_private_dns_zone.privatelink_database_windows_net.id
   virtual_network_id   = azurerm_virtual_network.hub.id
   registration_enabled = false
@@ -152,36 +140,6 @@ resource "azurerm_private_endpoint" "reporting" {
   tags = local.tags
 }
 
-resource "azurerm_network_security_rule" "web_internet_8080" {
-  name                        = "allow-internet-8080"
-  priority                    = 100
-  direction                   = "Inbound"
-  access                      = "Allow"
-  protocol                    = "Tcp"
-  source_port_range           = "*"
-  destination_port_range      = "8080"
-  source_address_prefix       = "Internet"
-  destination_address_prefix  = "10.0.0.0/24"
-  description                 = "Public LB to VM scale set"
-  resource_group_name         = azurerm_network_security_group.web.resource_group_name
-  network_security_group_name = azurerm_network_security_group.web.name
-}
-
-resource "azurerm_network_security_rule" "web_azureloadbalancer_8080" {
-  name                        = "allow-azureloadbalancer-8080"
-  priority                    = 110
-  direction                   = "Inbound"
-  access                      = "Allow"
-  protocol                    = "Tcp"
-  source_port_range           = "*"
-  destination_port_range      = "8080"
-  source_address_prefix       = "AzureLoadBalancer"
-  destination_address_prefix  = "10.0.0.0/24"
-  description                 = "Load balancer health probe"
-  resource_group_name         = azurerm_network_security_group.web.resource_group_name
-  network_security_group_name = azurerm_network_security_group.web.name
-}
-
 resource "azurerm_subnet_nat_gateway_association" "web" {
   subnet_id      = azurerm_subnet.web.id
   nat_gateway_id = azurerm_nat_gateway.azure_nat_gateway.id
@@ -200,4 +158,31 @@ resource "azurerm_subnet_nat_gateway_association" "aks" {
 resource "azurerm_subnet_nat_gateway_association" "functions" {
   subnet_id      = azurerm_subnet.functions.id
   nat_gateway_id = azurerm_nat_gateway.azure_nat_gateway.id
+}
+
+resource "azurerm_network_security_group" "web" {
+  name                = "${var.name_prefix}-web-nsg"
+  resource_group_name = azurerm_resource_group.platform.name
+  location            = var.location
+  tags                = local.tags
+}
+
+resource "azurerm_network_security_rule" "web_internet_8080" {
+  name                        = "allow-internet-8080-web"
+  priority                    = 100
+  direction                   = "Inbound"
+  access                      = "Allow"
+  protocol                    = "Tcp"
+  source_port_range           = "*"
+  destination_port_range      = "8080"
+  source_address_prefix       = "Internet"
+  destination_address_prefix  = "10.0.0.0/24"
+  description                 = "Public LB to VM scale set"
+  resource_group_name         = azurerm_network_security_group.web.resource_group_name
+  network_security_group_name = azurerm_network_security_group.web.name
+}
+
+resource "azurerm_subnet_network_security_group_association" "web" {
+  subnet_id                 = azurerm_subnet.web.id
+  network_security_group_id = azurerm_network_security_group.web.id
 }

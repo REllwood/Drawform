@@ -1,5 +1,5 @@
 resource "aws_s3_bucket" "amazon_simple_storage_service_amazon_s3" {
-  bucket_prefix = "${var.name_prefix}-amazon-simple-storage-service-"
+  bucket_prefix = "${local.short_prefix}-amazon-simple-stora-84b4-"
   force_destroy = false
 }
 

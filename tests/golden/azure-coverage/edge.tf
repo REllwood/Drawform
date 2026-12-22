@@ -4,12 +4,12 @@ resource "azurerm_public_ip" "public_lb" {
   location            = var.location
   allocation_method   = "Static"
   sku                 = "Standard"
-  domain_name_label   = "${var.name_prefix}-public-lb"
+  domain_name_label   = "${var.name_prefix}-public-lb-${random_string.suffix.result}"
   tags                = local.tags
 }
 
 resource "azurerm_api_management" "api_management" {
-  name                = "${trimsuffix(substr("${var.name_prefix}-api-management", 0, 43), "-")}-${random_string.suffix.result}"
+  name                = "${var.name_prefix}-api-management-${random_string.suffix.result}"
   resource_group_name = azurerm_resource_group.platform.name
   location            = var.location
   publisher_name      = var.apim_publisher_name
@@ -31,7 +31,7 @@ resource "azurerm_cdn_frontdoor_profile" "edge" {
 }
 
 resource "azurerm_cdn_frontdoor_endpoint" "edge" {
-  name                     = "${trimsuffix(substr("${var.name_prefix}-edge", 0, 39), "-")}-${random_string.suffix.result}"
+  name                     = "${var.name_prefix}-edge-${random_string.suffix.result}"
   cdn_frontdoor_profile_id = azurerm_cdn_frontdoor_profile.edge.id
   tags                     = local.tags
 }
@@ -47,50 +47,21 @@ resource "azurerm_api_management_api" "api_management_orders" {
   resource_group_name   = azurerm_api_management.api_management.resource_group_name
   api_management_name   = azurerm_api_management.api_management.name
   revision              = "1"
-  display_name          = "Orders"
+  display_name          = "Orders /orders"
   path                  = "orders"
   protocols             = ["https"]
-  service_url           = "https://${azurerm_container_app.orders.ingress[0].fqdn}"
+  service_url           = "https://${azurerm_container_app.orders.ingress[0].fqdn}/orders"
   subscription_required = false
 }
 
-resource "azurerm_api_management_api_operation" "api_management_orders_get" {
-  operation_id        = "get-all"
+resource "azurerm_api_management_api_operation" "api_management_orders" {
+  for_each            = toset(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"])
+  operation_id        = "${lower(each.key)}-api-management-orders"
   api_name            = azurerm_api_management_api.api_management_orders.name
   api_management_name = azurerm_api_management.api_management.name
   resource_group_name = azurerm_api_management.api_management.resource_group_name
-  display_name        = "GET any path"
-  method              = "GET"
-  url_template        = "/*"
-}
-
-resource "azurerm_api_management_api_operation" "api_management_orders_post" {
-  operation_id        = "post-all"
-  api_name            = azurerm_api_management_api.api_management_orders.name
-  api_management_name = azurerm_api_management.api_management.name
-  resource_group_name = azurerm_api_management.api_management.resource_group_name
-  display_name        = "POST any path"
-  method              = "POST"
-  url_template        = "/*"
-}
-
-resource "azurerm_api_management_api_operation" "api_management_orders_put" {
-  operation_id        = "put-all"
-  api_name            = azurerm_api_management_api.api_management_orders.name
-  api_management_name = azurerm_api_management.api_management.name
-  resource_group_name = azurerm_api_management.api_management.resource_group_name
-  display_name        = "PUT any path"
-  method              = "PUT"
-  url_template        = "/*"
-}
-
-resource "azurerm_api_management_api_operation" "api_management_orders_delete" {
-  operation_id        = "delete-all"
-  api_name            = azurerm_api_management_api.api_management_orders.name
-  api_management_name = azurerm_api_management.api_management.name
-  resource_group_name = azurerm_api_management.api_management.resource_group_name
-  display_name        = "DELETE any path"
-  method              = "DELETE"
+  display_name        = "${each.key} /*"
+  method              = each.key
   url_template        = "/*"
 }
 
@@ -100,49 +71,31 @@ resource "azurerm_api_management_api" "api_management_hooks" {
   api_management_name   = azurerm_api_management.api_management.name
   revision              = "1"
   display_name          = "Hooks"
-  path                  = "hooks"
+  path                  = ""
   protocols             = ["https"]
   service_url           = "https://${azurerm_function_app_flex_consumption.hooks.default_hostname}/api"
   subscription_required = false
 }
 
-resource "azurerm_api_management_api_operation" "api_management_hooks_get" {
-  operation_id        = "get-all"
+resource "azurerm_api_management_api_operation" "api_management_hooks" {
+  for_each            = toset(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"])
+  operation_id        = "${lower(each.key)}-api-management-hooks"
   api_name            = azurerm_api_management_api.api_management_hooks.name
   api_management_name = azurerm_api_management.api_management.name
   resource_group_name = azurerm_api_management.api_management.resource_group_name
-  display_name        = "GET any path"
-  method              = "GET"
-  url_template        = "/*"
+  display_name        = "${each.key} /"
+  method              = each.key
+  url_template        = "/"
 }
 
-resource "azurerm_api_management_api_operation" "api_management_hooks_post" {
-  operation_id        = "post-all"
+resource "azurerm_api_management_api_operation" "api_management_hooks_2" {
+  for_each            = toset(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"])
+  operation_id        = "${lower(each.key)}-api-management-hooks-2"
   api_name            = azurerm_api_management_api.api_management_hooks.name
   api_management_name = azurerm_api_management.api_management.name
   resource_group_name = azurerm_api_management.api_management.resource_group_name
-  display_name        = "POST any path"
-  method              = "POST"
-  url_template        = "/*"
-}
-
-resource "azurerm_api_management_api_operation" "api_management_hooks_put" {
-  operation_id        = "put-all"
-  api_name            = azurerm_api_management_api.api_management_hooks.name
-  api_management_name = azurerm_api_management.api_management.name
-  resource_group_name = azurerm_api_management.api_management.resource_group_name
-  display_name        = "PUT any path"
-  method              = "PUT"
-  url_template        = "/*"
-}
-
-resource "azurerm_api_management_api_operation" "api_management_hooks_delete" {
-  operation_id        = "delete-all"
-  api_name            = azurerm_api_management_api.api_management_hooks.name
-  api_management_name = azurerm_api_management.api_management.name
-  resource_group_name = azurerm_api_management.api_management.resource_group_name
-  display_name        = "DELETE any path"
-  method              = "DELETE"
+  display_name        = "${each.key} /*"
+  method              = each.key
   url_template        = "/*"
 }
 
@@ -160,27 +113,43 @@ resource "azurerm_dns_cname_record" "example_com_edge" {
   resource_group_name = azurerm_dns_zone.example_com.resource_group_name
   ttl                 = 300
   record              = azurerm_cdn_frontdoor_endpoint.edge.host_name
+  depends_on          = [azurerm_cdn_frontdoor_route.edge_orders]
+}
+
+resource "azurerm_cdn_frontdoor_custom_domain" "example_com_edge" {
+  name                     = "example-com-edge"
+  cdn_frontdoor_profile_id = azurerm_cdn_frontdoor_profile.edge.id
+  dns_zone_id              = azurerm_dns_zone.example_com.id
+  host_name                = "www.example.com"
+
+  tls {
+    certificate_type = "ManagedCertificate"
+  }
+}
+
+resource "azurerm_dns_txt_record" "example_com_edge" {
+  name                = "_dnsauth.www"
+  zone_name           = azurerm_dns_zone.example_com.name
+  resource_group_name = azurerm_dns_zone.example_com.resource_group_name
+  ttl                 = 3600
+
+  record {
+    value = azurerm_cdn_frontdoor_custom_domain.example_com_edge.validation_token
+  }
 }
 
 resource "azurerm_cdn_frontdoor_origin_group" "edge_orders" {
-  name                     = "orders"
+  name                     = "edge-orders"
   cdn_frontdoor_profile_id = azurerm_cdn_frontdoor_profile.edge.id
 
   load_balancing {
     sample_size                 = 4
     successful_samples_required = 3
   }
-
-  health_probe {
-    interval_in_seconds = 100
-    path                = "/"
-    protocol            = "Https"
-    request_type        = "HEAD"
-  }
 }
 
 resource "azurerm_cdn_frontdoor_origin" "edge_orders" {
-  name                           = "orders"
+  name                           = "edge-orders"
   cdn_frontdoor_origin_group_id  = azurerm_cdn_frontdoor_origin_group.edge_orders.id
   enabled                        = true
   host_name                      = azurerm_container_app.orders.ingress[0].fqdn
@@ -193,15 +162,16 @@ resource "azurerm_cdn_frontdoor_origin" "edge_orders" {
 }
 
 resource "azurerm_cdn_frontdoor_route" "edge_orders" {
-  name                          = "orders"
-  cdn_frontdoor_endpoint_id     = azurerm_cdn_frontdoor_endpoint.edge.id
-  cdn_frontdoor_origin_group_id = azurerm_cdn_frontdoor_origin_group.edge_orders.id
-  cdn_frontdoor_origin_ids      = [azurerm_cdn_frontdoor_origin.edge_orders.id]
-  patterns_to_match             = ["/*"]
-  supported_protocols           = ["Http", "Https"]
-  forwarding_protocol           = "HttpsOnly"
-  https_redirect_enabled        = true
-  link_to_default_domain        = true
+  name                            = "edge-orders"
+  cdn_frontdoor_endpoint_id       = azurerm_cdn_frontdoor_endpoint.edge.id
+  cdn_frontdoor_origin_group_id   = azurerm_cdn_frontdoor_origin_group.edge_orders.id
+  cdn_frontdoor_origin_ids        = [azurerm_cdn_frontdoor_origin.edge_orders.id]
+  patterns_to_match               = ["/*"]
+  supported_protocols             = ["Http", "Https"]
+  forwarding_protocol             = "HttpsOnly"
+  https_redirect_enabled          = true
+  link_to_default_domain          = true
+  cdn_frontdoor_custom_domain_ids = [azurerm_cdn_frontdoor_custom_domain.example_com_edge.id]
 }
 
 resource "azurerm_lb" "public_lb" {

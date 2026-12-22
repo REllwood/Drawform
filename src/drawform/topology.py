@@ -9,15 +9,16 @@ is written to the report, never guessed.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Optional
 
 from . import catalog
 from .classify import Classification, classify
-from .ir import CLOUDS, Architecture, Component, Relation
+from .ir import CLOUD_NAMES, CLOUDS, Architecture, Component, Props, Relation
 from .model import Diagram, Line, Shape
-from .naming import NameRegistry, snake
-from .report import RelationDecision, Report, ShapeDecision
+from .naming import NameRegistry, kebab, snake
+from .paths import read_path
+from .report import Finding, RelationDecision, Report, ShapeDecision
 
 
 @dataclass
@@ -33,6 +34,8 @@ class Options:
     """Region per cloud, overriding what the diagram says."""
     allow_expressions: bool = False
     """Write `tf.` shape data values that start with `expr:` as raw HCL."""
+    pages: list[str] = field(default_factory=list)
+    """Pages to read, by title or number. Empty means every page."""
 
 
 SCOPE_MIN_CONFIDENCE = 0.5
@@ -47,7 +50,6 @@ IAM_TARGETS = {
     "security.secret",
     "security.kms",
 }
-ENDPOINTS = {"edge.load_balancer", "edge.cdn", "edge.api_gateway", "compute.vm", "compute.container_service", "compute.function", "compute.autoscaling"}
 KMS_ENCRYPTABLE = {"storage.object", "database.sql", "database.nosql", "messaging.queue", "messaging.topic", "security.secret"}
 
 # Verbs whose effect does not depend on which way the arrow points.
@@ -87,7 +89,8 @@ def _pair_table() -> dict[tuple[str, str], str]:
 
 PAIRS = _pair_table()
 
-_PATH = re.compile(r"(?<![\w/])(/[A-Za-z0-9_\-./{}*+]*)")
+_URL = re.compile(r"\b[a-z][a-z0-9+.-]*://[^/\s]*", re.IGNORECASE)
+_PATH = re.compile(r"(?<![\w/.])(/[A-Za-z0-9_*{][A-Za-z0-9_\-./{}*+]*)")
 _READ = {"read", "reads", "get", "gets", "query", "queries", "fetch", "fetches", "download", "downloads", "consume", "consumes", "receive", "receives", "poll", "polls", "subscribe"}
 _WRITE = {"write", "writes", "put", "puts", "upload", "uploads", "send", "sends", "publish", "publishes", "store", "stores", "save", "saves", "enqueue", "enqueues", "produce", "produces"}
 
@@ -96,9 +99,9 @@ def _line_props(text: str) -> dict[str, str]:
     props: dict[str, str] = {}
     if not text.strip():
         return props
-    if m := catalog.PORT.search(text):
-        props["port"] = m.group(1)
-    if m := _PATH.search(text):
+    if port := catalog.port_in(text):
+        props["port"] = str(port)
+    if m := _PATH.search(_URL.sub(" ", text)):
         props["path"] = m.group(1)
     words = set(catalog.tokens(text))
     reads, writes = bool(words & _READ), bool(words & _WRITE)
@@ -106,6 +109,8 @@ def _line_props(text: str) -> dict[str, str]:
         props["access"] = "read"
     elif writes and not reads:
         props["access"] = "write"
+    elif reads and writes:
+        props["access"] = "readwrite"
     if "https" in words:
         props["protocol"] = "https"
     return props
@@ -127,6 +132,7 @@ class _Builder:
         self.shapes: dict[str, Shape] = {s.id: s for s in diagram.shapes}
         self.components: dict[str, Component] = {}
         self.absorbed: dict[str, str] = {}
+        self.cloud_from: dict[str, str] = {}
 
     # -- classification ------------------------------------------------------
 
@@ -207,13 +213,18 @@ class _Builder:
             label=_first_line(shape.text),
             cloud=cls.cloud,
             variant=cls.variant,
-            props=dict(cls.props),
+            props=Props(cls.props),
+            given=set(cls.given),
             passthrough=dict(cls.passthrough),
             page_id=shape.page_id,
             confidence=cls.confidence,
             evidence=list(cls.evidence),
             order=shape.order,
         )
+        self.cloud_from[shape.id] = cls.cloud_from
+        if cls.kind == "actor.user":
+            # People use every cloud, whichever library their icon came from.
+            self.components[shape.id].cloud = None
         if cls.terraform_type:
             self.components[shape.id].props["terraform_type"] = cls.terraform_type
 
@@ -307,12 +318,10 @@ class _Builder:
                     )
         return ids
 
-    def _depth(self, shape_id: str, guard: int = 0) -> int:
+    def _depth(self, shape_id: str) -> int:
         """How many explicit containers enclose a shape. Deeper means nearer."""
         shape = self.shapes.get(shape_id)
-        if shape is None or guard > 32:
-            return 0
-        return len(set(shape.container_ids))
+        return len(set(shape.container_ids)) if shape else 0
 
     # -- cloud, region, zone -------------------------------------------------
 
@@ -354,7 +363,7 @@ class _Builder:
                     comp.cloud = next(iter(inner))
                     comp.evidence.append(f"everything inside it is {comp.cloud}")
 
-        present = sorted({c.cloud for c in comps if c.cloud and catalog.KINDS.get(c.kind, None) is not None})
+        present = sorted({c.cloud for c in comps if c.cloud})
         for comp in comps:
             if comp.cloud or comp.kind == "actor.user":
                 continue
@@ -370,12 +379,11 @@ class _Builder:
             if decision is not None:
                 decision.cloud = comp.cloud
                 decision.evidence = list(comp.evidence)
-            if comp.cloud is None and comp.kind != "actor.user" and comp.kind != "scope.cloud":
+            if comp.cloud is None and comp.kind != "actor.user":
                 kind = catalog.KINDS.get(comp.kind)
-                if kind is None or kind.resource or kind.container:
-                    level = "error"
+                if kind is None or kind.resource:
                     self.report.add(
-                        level,
+                        "error",
                         "unknown-cloud",
                         f'Shape "{comp.label or comp.id}" ({comp.kind}) could be on AWS, Google Cloud or Azure. '
                         "Set shape data cloud=aws|gcp|azure on it or on the page, or pass a default cloud.",
@@ -384,11 +392,62 @@ class _Builder:
                     )
                     if decision is not None:
                         decision.status = "unresolved"
+            box = from_containers(comp)
+            if box is not None and comp.cloud and box.cloud != comp.cloud:
+                self.report.add(
+                    "warning",
+                    "cloud-conflict",
+                    f'"{comp.label or comp.id}" is read as {CLOUD_NAMES[comp.cloud]} but is drawn inside "{box.label or box.kind}", which is read as {CLOUD_NAMES[box.cloud]}. '
+                    "It is generated outside that box. Set shape data cloud on one of them",
+                    comp.id,
+                    comp.page_id,
+                )
 
-        self.components = {cid: c for cid, c in self.components.items() if c.cloud or c.kind in ("actor.user", "scope.cloud")}
-        self.report.clouds = sorted({c.cloud for c in self.components.values() if c.cloud in CLOUDS and c.kind != "scope.cloud"})
+        self.components = {cid: c for cid, c in self.components.items() if c.cloud or c.kind == "actor.user"}
+        for comp in self.components.values():
+            comp.containers = [cid for cid in comp.containers if cid in self.components]
+            comp.parent_id = comp.containers[0] if comp.containers else None
+        self.report.clouds = sorted({c.cloud for c in self.components.values() if c.cloud in CLOUDS and self._creates_something(c)})
+
+    @staticmethod
+    def _creates_something(comp: Component) -> bool:
+        kind = catalog.KINDS.get(comp.kind)
+        return kind is None or kind.resource
+
+    def _check_region(self, comp: Component) -> None:
+        """Keep a region only when it is one of this component's cloud."""
+        region = comp.props.get("region")
+        if region and comp.cloud not in {cloud for cloud, _, _ in catalog.regions_in(region)}:
+            self._bad_region(comp, f'region "{region}" is not a region of {comp.cloud}')
+            del comp.props["region"]
+        elif comp.kind == "scope.region" and not region:
+            named = catalog.aws_region_named(comp.label) if comp.cloud == "aws" else None
+            if named:
+                comp.props["region"] = named
+            elif comp.cloud not in self.options.regions:
+                self._bad_region(comp, f'region box "{comp.label}" does not name a region drawform knows')
+
+    def _bad_region(self, comp: Component, why: str) -> None:
+        self.report.add("warning", "bad-region", f"{why[0].upper()}{why[1:]}, so the default region is used. Set shape data region, or pass one", comp.id, comp.page_id)
+
+    @staticmethod
+    def _zone_letter(comp: Component) -> Optional[str]:
+        """Zone "a" for "eu-west-1a", "us-central1-a", "AZ A", "Zone 1" or "1"."""
+        text = (comp.props.get("zone") or (comp.label if comp.kind == "scope.zone" else "")).strip().lower()
+        m = re.search(r"(?:^|\d-?|[\s_-])([a-f]|[1-6])$", text)
+        if not m:
+            return None
+        return m.group(1) if m.group(1).isalpha() else "abcdef"[int(m.group(1)) - 1]
 
     def resolve_regions(self) -> None:
+        for comp in self.components.values():
+            if comp.cloud:
+                self._check_region(comp)
+            letter = self._zone_letter(comp)
+            if letter:
+                comp.props["zone"] = letter
+            elif comp.props.pop("zone", None):
+                self.report.add("warning", "bad-shape-data", f'"{comp.label or comp.id}": the zone is not a zone drawform knows, so it was ignored', comp.id, comp.page_id)
         for comp in self.components.values():
             if not comp.cloud:
                 continue
@@ -403,16 +462,15 @@ class _Builder:
                 if cont.kind == "scope.region" and cont.props.get("region"):
                     comp.props["region"] = cont.props["region"]
                     break
+        letters = {c.id: c.props["zone"] for c in self.components.values() if c.props.get("zone")}
         for comp in self.components.values():
-            if comp.props.get("zone"):
+            boxes = [cid for cid in comp.containers if self.components[cid].kind == "scope.zone"]
+            if comp.id in letters or not boxes:
                 continue
-            for cid in comp.containers:
-                cont = self.components[cid]
-                if cont.kind == "scope.zone":
-                    comp.props["zone_of"] = cont.id
-                    if cont.props.get("zone"):
-                        comp.props["zone"] = cont.props["zone"]
-                    break
+            comp.props["zone_of"] = boxes[0]
+            # A zone box without a letter of its own is in the zone of the box around it.
+            if letter := next((letters[cid] for cid in boxes if cid in letters), None):
+                comp.props["zone"] = letter
 
     # -- absorption: instances drawn inside an auto scaling group ---------------
 
@@ -429,15 +487,59 @@ class _Builder:
                     if decision is not None:
                         decision.evidence.append(f'becomes the instance template of "{cont.label or cont.kind}"')
                     break
+        for group in self.components.values():
+            members = [self.components[m] for m, into in self.absorbed.items() if into == group.id]
+            if members:
+                self._share_template(group, members)
+
+    def _share_template(self, group: Component, members: list[Component]) -> None:
+        """The servers of a group come from one template, which takes its options from the first that has them."""
+        title = group.label or group.kind
+        for key in catalog.TEMPLATE_OPTIONS:
+            holders = [c for c in (*members, group) if c.props.get(key)]
+            if not holders:
+                continue
+            used = holders[0]
+            for other in holders[1:]:
+                if other.props[key] != used.props[key]:
+                    self.report.add("warning", "shared-template", f'"{other.label or other.kind}" says {key} {other.props[key]}, but the servers of "{title}" share one template, '
+                                                                  f'which uses {used.props[key]} from "{used.label or used.kind}"', other.id, other.page_id)
+            group.props[key] = used.props[key]
+            group.given.add(key)
+        for member in members:
+            lost = sorted(member.given - set(catalog.TEMPLATE_OPTIONS) - catalog.PLACEMENT_OPTIONS) + [f"tf.{k}" for k in sorted(member.passthrough)]
+            if lost:
+                self.report.add("warning", "ignored-option", f'"{member.label or member.kind}": {", ".join(lost)} has no effect, because the server comes from the template of "{title}". '
+                                                             "Set it on the group", member.id, member.page_id)
+
+    def note_pages(self) -> None:
+        used = {c.page_id for c in self.components.values() if c.cloud and self._creates_something(c)}
+        titles = [p.title or p.id for p in self.diagram.pages if p.id in used]
+        if len(used) > 1 and not self.options.pages:
+            self.report.add(
+                "warning",
+                "several-pages",
+                "Resources were read from several pages and combined into one deployment: " + ", ".join(f'"{t}"' for t in titles)
+                + ". If the pages are alternatives or versions, choose one with --page",
+            )
 
     # -- naming --------------------------------------------------------------
 
     def assign_names(self) -> None:
-        registry = NameRegistry()
-        for comp in sorted(self.components.values(), key=lambda c: c.order):
-            explicit = comp.props.get("name")
-            base_text = explicit or comp.label or comp.kind.split(".", 1)[-1]
-            comp.name = registry.claim(snake(base_text, fallback=comp.kind.split(".", 1)[-1]))
+        """Name everything uniquely: Terraform identifiers and cloud resource names.
+
+        Equal labels are told apart by shape id, not by drawing order, so moving a
+        shape to the front or back does not rename, and so replace, a resource.
+        """
+        idents, slugs = NameRegistry("_"), NameRegistry("-")
+
+        def base(comp: Component) -> str:
+            return comp.props.get("name") or comp.label or comp.kind.split(".", 1)[-1]
+
+        for comp in sorted(self.components.values(), key=lambda c: (snake(base(c)), len(c.id), c.id)):
+            fallback = comp.kind.split(".", 1)[-1]
+            comp.name = idents.claim(snake(base(comp), fallback=fallback))
+            comp.slug = slugs.claim(kebab(comp.props.get("resource_name") or comp.props.get("name") or comp.label or comp.name, fallback=fallback.replace("_", "-"), max_len=60))
 
     # -- relations -----------------------------------------------------------
 
@@ -448,91 +550,131 @@ class _Builder:
         return self.components.get(shape_id)
 
     def relations(self) -> list[Relation]:
-        out: list[Relation] = []
+        found: list[tuple[Line, Optional[Relation], RelationDecision, Optional[Finding]]] = []
         for line in sorted(self.diagram.lines, key=lambda ln: ln.order):
-            rel, decision = self._relation(line)
+            decision = RelationDecision(line.id, line.source_id, line.target_id, status="ignored")
+            rel, problem = self._relation(line, decision)
             self.report.relations.append(decision)
-            if rel is not None:
-                out.append(rel)
-        return out
+            found.append((line, rel, decision, problem))
 
-    def _relation(self, line: Line) -> tuple[Optional[Relation], RelationDecision]:
-        decision = RelationDecision(line.id, line.source_id, line.target_id, status="ignored")
+        out: dict[tuple, Relation] = {}
+        for _, rel, decision, _ in found:
+            if rel is None:
+                continue
+            first = out.setdefault(self._merge_key(rel), rel)
+            if first is not rel:
+                self._merge(first, rel)
+                decision.evidence.append(f"drawn more than once, wired together with connector {first.id}")
+        wired = {(r.source, r.target) for r in out.values()}
+        for line, _, decision, problem in found:
+            if problem is None:
+                continue
+            a, b = self._endpoint(line.source_id), self._endpoint(line.target_id)
+            if problem.code == "unsupported-connection" and a and b and ((b.id, a.id) in wired or (a.id, b.id) in wired):
+                decision.status = "ignored"
+                decision.evidence.append("the reply to a connector that is already wired")
+                continue
+            self.report.findings.append(problem)
+        return list(out.values())
+
+    @staticmethod
+    def _merge_key(rel: Relation) -> tuple:
+        """Connectors with the same key ask for the same thing."""
+        port = rel.props.get("port") if rel.verb in ("routes", "ingress", "connects") else None
+        label = rel.label if rel.verb == "alias" else None
+        return rel.source, rel.target, rel.verb, port, label
+
+    @staticmethod
+    def _merge(first: Relation, other: Relation) -> None:
+        first.line_ids += other.line_ids
+        if first.props.get("access", "readwrite") != other.props.get("access", "readwrite"):
+            first.props["access"] = "readwrite"
+        # A connector without a path already covers every path.
+        first.paths = [] if not first.paths or not other.paths else first.paths + [p for p in other.paths if p not in first.paths]
+        if "protocol" in other.props:
+            first.props.setdefault("protocol", other.props["protocol"])
+        if ports := {p for p in (first.props.get("port"), other.props.get("port"), *first.other_ports) if p}:
+            first.props["port"], *first.other_ports = sorted(ports, key=int)
+
+    def _relation(self, line: Line, decision: RelationDecision) -> tuple[Optional[Relation], Optional[Finding]]:
+        """What one connector means. A problem comes back as a finding, not yet reported."""
+
+        def problem(status: str, level: str, code: str, why: str, message: str) -> tuple[None, Finding]:
+            decision.status = status
+            decision.evidence.append(why)
+            return None, Finding(level, code, message, line.id, line.page_id)
+
+        def ignore(why: str) -> tuple[None, None]:
+            decision.evidence.append(why)
+            return None, None
+
+        def name(comp: Component) -> str:
+            return f'"{comp.label or comp.kind}"'
+
         a, b = self._endpoint(line.source_id), self._endpoint(line.target_id)
         if line.source_id is None or line.target_id is None:
             decision.status = "dangling"
-            decision.evidence.append("connector is not attached at both ends")
-            return None, decision
+            end = a or b
+            if end is None:
+                return ignore("connector is not attached at both ends")
+            return problem("dangling", "warning", "dangling-connection", "connector is not attached at both ends",
+                           f"A connector at {name(end)} is not attached at its other end in Lucid, so it was not wired. Drag its end onto the shape it should reach")
         if a is None or b is None:
-            decision.evidence.append("one end is not a recognised component")
-            return None, decision
+            end, other = (a or b), self.shapes.get((line.target_id if a else line.source_id) or "")
+            if end is None or other is None or self.report_status(other.id) != "ignored":
+                return ignore("one end is not a recognised component")
+            return problem("ignored", "info", "unread-connection", "one end is not a recognised component",
+                           f'The connector between {name(end)} and "{_first_line(other.text) or other.shape_class or other.id}" was not wired, because the second is not a service drawform knows')
         if a.id == b.id:
-            decision.evidence.append("both ends are the same component")
-            return None, decision
+            return ignore("both ends are the same component")
         if a.cloud and b.cloud and a.cloud != b.cloud:
-            decision.status = "unsupported"
-            decision.evidence.append(f"connects {a.cloud} to {b.cloud}. Cross-cloud wiring is not generated")
-            self.report.add("warning", "cross-cloud", f'Connector between "{a.label}" ({a.cloud}) and "{b.label}" ({b.cloud}) crosses clouds and was not wired', line.id, line.page_id)
-            return None, decision
+            return problem("unsupported", "warning", "cross-cloud", f"connects {a.cloud} to {b.cloud}. Cross-cloud wiring is not generated",
+                           f"Connector between {name(a)} ({a.cloud}) and {name(b)} ({b.cloud}) crosses clouds and was not wired")
 
-        if line.target_arrow and not line.source_arrow:
-            orientations = [(a, b, "as drawn")]
-            directed = True
-        elif line.source_arrow and not line.target_arrow:
-            orientations = [(b, a, "as drawn")]
-            directed = True
+        directed = line.source_arrow != line.target_arrow
+        if line.target_arrow and directed:
+            orientations = [(a, b)]
+        elif directed:
+            orientations = [(b, a)]
         else:
-            orientations = [(a, b, "undirected"), (b, a, "undirected")]
-            directed = False
-
-        matches: list[tuple[Component, Component, str, str]] = []
-        for src, dst, how in orientations:
-            verb = PAIRS.get((src.kind, dst.kind))
-            if verb:
-                matches.append((src, dst, verb, how))
+            orientations = [(a, b), (b, a)]
+        how = "as drawn" if directed else "undirected"
+        matches = [(src, dst, PAIRS[src.kind, dst.kind], how) for src, dst in orientations if (src.kind, dst.kind) in PAIRS]
         if directed and not matches:
-            src, dst, _ = orientations[0]
+            src, dst = orientations[0]
             verb = PAIRS.get((dst.kind, src.kind))
             if verb in SYMMETRIC:
-                matches.append((dst, src, verb, "arrow points from the resource to its user"))
+                matches = [(dst, src, verb, "arrow points from the resource to its user")]
         if not matches:
-            if not catalog.KINDS.get(a.kind, catalog.KINDS["actor.user"]).resource and a.kind != "actor.user":
-                decision.evidence.append("connector to a scope or boundary shape")
-                return None, decision
-            if not catalog.KINDS.get(b.kind, catalog.KINDS["actor.user"]).resource and b.kind != "actor.user":
-                decision.evidence.append("connector to a scope or boundary shape")
-                return None, decision
-            decision.status = "unsupported"
-            decision.evidence.append(f"no rule for {a.kind} and {b.kind}")
-            self.report.add(
-                "warning",
-                "unsupported-connection",
-                f'Connector between "{a.label or a.kind}" and "{b.label or b.kind}" has no Terraform meaning in drawform yet, so it was not wired',
-                line.id,
-                line.page_id,
-            )
-            return None, decision
-        verbs = {(m[0].id, m[1].id, m[2]) for m in matches}
-        if len(verbs) > 1 and len({m[2] for m in matches}) > 1:
-            decision.status = "unsupported"
-            decision.evidence.append("direction is ambiguous: " + " or ".join(f"{m[0].label} {m[2]} {m[1].label}" for m in matches))
-            self.report.add(
-                "warning",
-                "ambiguous-direction",
-                f'Connector between "{a.label}" and "{b.label}" has no arrowhead and could mean either '
-                + " or ".join(f'"{m[0].label} {m[2]} {m[1].label}"' for m in matches)
-                + ". Add an arrowhead to choose.",
-                line.id,
-                line.page_id,
-            )
-            return None, decision
+            for end in (a, b):
+                kind = catalog.KINDS.get(end.kind)
+                if kind is not None and not kind.resource and kind.id != "actor.user":
+                    return ignore("connector to a scope or boundary shape")
+            return problem("unsupported", "warning", "unsupported-connection", f"no rule for {a.kind} and {b.kind}",
+                           f"Connector between {name(a)} and {name(b)} has no Terraform meaning in drawform yet, so it was not wired")
+        if len({verb for _, _, verb, _ in matches}) > 1:
+            readings = " or ".join(f"{src.label or src.kind} {verb} {dst.label or dst.kind}" for src, dst, verb, _ in matches)
+            why = "has an arrowhead at both ends" if line.source_arrow else "has no arrowhead"
+            return problem("unsupported", "warning", "ambiguous-direction", f"direction is ambiguous: {readings}",
+                           f"Connector between {name(a)} and {name(b)} {why} and could mean {readings}. Draw one arrow for each meaning")
         src, dst, verb, how = matches[0]
         decision.status = "applied"
         decision.verb = verb
         decision.source_id, decision.target_id = src.id, dst.id
         decision.direction = how
-        decision.evidence.append(f'"{src.label or src.kind}" {verb} "{dst.label or dst.kind}" ({how})')
-        rel = Relation(
+        decision.evidence.append(f"{name(src)} {verb} {name(dst)} ({how})")
+        props = _line_props(line.text)
+        path = props.pop("path", None)
+        if path and not read_path(path).parts:
+            path = None  # /* means every path, like no path at all.
+        if verb == "uses" and "access" not in props:
+            # The arrow shows which way messages travel.
+            leaves = directed and (a if line.target_arrow else b).id == dst.id
+            if dst.kind == "messaging.topic":
+                props["access"] = "read" if leaves else "write"
+            elif dst.kind == "security.secret" or dst.kind == "messaging.queue" and leaves:
+                props["access"] = "read"
+        return Relation(
             id=line.id,
             source=src.id,
             target=dst.id,
@@ -540,14 +682,40 @@ class _Builder:
             label=line.text.strip(),
             confidence=1.0 if directed else 0.9,
             evidence=list(decision.evidence),
-            props=_line_props(line.text),
-        )
-        return rel, decision
+            props=props,
+            paths=[path] if path else [],
+            line_ids=[line.id],
+        ), None
+
+    def report_status(self, shape_id: str) -> Optional[str]:
+        decision = self.report.shape(shape_id)
+        return decision.status if decision else None
+
+
+def select_pages(diagram: Diagram, wanted: list[str]) -> Diagram:
+    """Keep only the chosen pages, given by title or by number starting at 1."""
+    if not wanted:
+        return diagram
+    chosen: set[str] = set()
+    for want in wanted:
+        key = want.strip().casefold()
+        hits = [p.id for p in diagram.pages if p.title.strip().casefold() == key]
+        if not hits and key.isdecimal() and 1 <= int(key) <= len(diagram.pages):
+            hits = [diagram.pages[int(key) - 1].id]
+        # Ids come last, because in a CSV export they are row numbers.
+        hits = hits or [p.id for p in diagram.pages if p.id == want]
+        if not hits:
+            titles = ", ".join(f'"{p.title or i}"' for i, p in enumerate(diagram.pages, 1))
+            raise ValueError(f'there is no page "{want}". This document has {titles or "no pages"}')
+        chosen.update(hits)
+    keep = lambda items: [item for item in items if item.page_id in chosen]  # noqa: E731
+    return replace(diagram, pages=[p for p in diagram.pages if p.id in chosen], shapes=keep(diagram.shapes), lines=keep(diagram.lines), groups=keep(diagram.groups))
 
 
 def build(diagram: Diagram, options: Optional[Options] = None) -> tuple[Architecture, Report]:
     """Classify a diagram and build its architecture model and report."""
     options = options or Options()
+    diagram = select_pages(diagram, options.pages)
     b = _Builder(diagram, options)
     for warning in diagram.warnings:
         b.report.add("warning", "parse", warning)
@@ -557,6 +725,7 @@ def build(diagram: Diagram, options: Optional[Options] = None) -> tuple[Architec
     b.resolve_regions()
     b.absorb()
     b.assign_names()
+    b.note_pages()
     relations = b.relations()
     arch = Architecture(
         title=diagram.title,

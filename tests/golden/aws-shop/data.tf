@@ -143,7 +143,7 @@ resource "aws_elasticache_replication_group" "session_cache" {
 }
 
 resource "aws_lambda_permission" "uploads_thumbnail_generator" {
-  statement_id  = "AllowExecutionFromS3"
+  statement_id  = "allow-uploads"
   action        = "lambda:InvokeFunction"
   function_name = aws_lambda_function.thumbnail_generator.function_name
   principal     = "s3.amazonaws.com"

@@ -53,7 +53,7 @@ resource "aws_iam_role_policy_attachment" "order_worker_awslambda_vpcaccess_exec
 }
 
 resource "aws_iam_role" "thumbnail_generator" {
-  name_prefix = "${substr(var.name_prefix, 0, 12)}-thumbnail-genera-"
+  name_prefix = "${substr(var.name_prefix, 0, 12)}-thumbnail-g-262f-"
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [

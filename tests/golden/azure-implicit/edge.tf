@@ -4,7 +4,7 @@ resource "azurerm_public_ip" "gateway" {
   location            = var.location
   allocation_method   = "Static"
   sku                 = "Standard"
-  domain_name_label   = "${var.name_prefix}-gateway"
+  domain_name_label   = "${var.name_prefix}-gateway-${random_string.suffix.result}"
   tags                = local.tags
 }
 
@@ -16,30 +16,23 @@ resource "azurerm_cdn_frontdoor_profile" "cdn" {
 }
 
 resource "azurerm_cdn_frontdoor_endpoint" "cdn" {
-  name                     = "${trimsuffix(substr("${var.name_prefix}-cdn", 0, 39), "-")}-${random_string.suffix.result}"
+  name                     = "${var.name_prefix}-cdn-${random_string.suffix.result}"
   cdn_frontdoor_profile_id = azurerm_cdn_frontdoor_profile.cdn.id
   tags                     = local.tags
 }
 
 resource "azurerm_cdn_frontdoor_origin_group" "cdn_website" {
-  name                     = "website"
+  name                     = "cdn-website"
   cdn_frontdoor_profile_id = azurerm_cdn_frontdoor_profile.cdn.id
 
   load_balancing {
     sample_size                 = 4
     successful_samples_required = 3
   }
-
-  health_probe {
-    interval_in_seconds = 100
-    path                = "/"
-    protocol            = "Https"
-    request_type        = "HEAD"
-  }
 }
 
 resource "azurerm_cdn_frontdoor_origin" "cdn_website" {
-  name                           = "website"
+  name                           = "cdn-website"
   cdn_frontdoor_origin_group_id  = azurerm_cdn_frontdoor_origin_group.cdn_website.id
   enabled                        = true
   host_name                      = azurerm_storage_account.website.primary_blob_host
@@ -52,10 +45,11 @@ resource "azurerm_cdn_frontdoor_origin" "cdn_website" {
 }
 
 resource "azurerm_cdn_frontdoor_route" "cdn_website" {
-  name                          = "website"
+  name                          = "cdn-website"
   cdn_frontdoor_endpoint_id     = azurerm_cdn_frontdoor_endpoint.cdn.id
   cdn_frontdoor_origin_group_id = azurerm_cdn_frontdoor_origin_group.cdn_website.id
   cdn_frontdoor_origin_ids      = [azurerm_cdn_frontdoor_origin.cdn_website.id]
+  cdn_frontdoor_origin_path     = "/${azurerm_storage_container.website.name}/"
   patterns_to_match             = ["/*"]
   supported_protocols           = ["Http", "Https"]
   forwarding_protocol           = "HttpsOnly"
@@ -80,7 +74,7 @@ resource "azurerm_application_gateway" "gateway" {
 
   gateway_ip_configuration {
     name      = "gateway"
-    subnet_id = azurerm_subnet.gateway_subnet.id
+    subnet_id = azurerm_subnet.main_gateway.id
   }
 
   frontend_port {
@@ -132,8 +126,8 @@ resource "azurerm_application_gateway" "gateway" {
     port                                = 443
     protocol                            = "Https"
     request_timeout                     = 30
-    probe_name                          = "orders"
     pick_host_name_from_backend_address = true
+    probe_name                          = "orders"
   }
 
   probe {
@@ -167,12 +161,13 @@ resource "azurerm_application_gateway" "gateway" {
     default_backend_http_settings_name = "vm-scale-set"
 
     path_rule {
-      name                       = "orders"
+      name                       = "orders-1"
       paths                      = ["/orders/*"]
       backend_address_pool_name  = "orders"
       backend_http_settings_name = "orders"
     }
   }
 
-  tags = local.tags
+  tags       = local.tags
+  depends_on = [azurerm_subnet_network_security_group_association.main_gateway]
 }

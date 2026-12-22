@@ -94,13 +94,13 @@ resource "aws_iam_role_policy" "aws_lambda_access" {
         Resource = [aws_sqs_queue.amazon_simple_queue_service_amazon_sqs.arn]
       },
       {
-        Sid      = "AmazonSimpleStorageServiceAmazonS3ReadwritObjects"
+        Sid      = "AmazonSimpleStorageServiceAmazonS3ReadwriteObjects"
         Effect   = "Allow"
         Action   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
         Resource = ["${aws_s3_bucket.amazon_simple_storage_service_amazon_s3.arn}/*"]
       },
       {
-        Sid      = "AmazonSimpleStorageServiceAmazonS3ReadwritList"
+        Sid      = "AmazonSimpleStorageServiceAmazonS3ReadwriteList"
         Effect   = "Allow"
         Action   = ["s3:ListBucket"]
         Resource = [aws_s3_bucket.amazon_simple_storage_service_amazon_s3.arn]

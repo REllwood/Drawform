@@ -1,5 +1,5 @@
 resource "aws_lb" "application_load_balancer" {
-  name               = trimsuffix(substr("${var.name_prefix}-application-load-balance", 0, 32), "-")
+  name               = "${local.short_prefix}-application-loa-0324"
   load_balancer_type = "application"
   internal           = false
   security_groups    = [aws_security_group.application_load_balancer.id]
@@ -11,7 +11,7 @@ resource "aws_lb" "application_load_balancer" {
 }
 
 resource "aws_lb_target_group" "application_load_balancer_amazon_ec2" {
-  name        = trimsuffix(substr("${var.name_prefix}-application-amazon-ec2", 0, 32), "-")
+  name        = "${local.short_prefix}-application-loa-1c78"
   target_type = "instance"
   port        = 80
   protocol    = "HTTP"

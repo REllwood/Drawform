@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Optional
+from typing import Callable, Optional
 
 # ---------------------------------------------------------------------------
 # Kinds
@@ -92,32 +92,33 @@ _PHRASES: list[tuple[str, Optional[str], Optional[str], list[str]]] = [
     ("scope.cloud", "azure", None, ["microsoft azure", "azure", "azure cloud"]),
     ("scope.account", "aws", None, ["aws account"]),
     ("scope.account", "gcp", None, ["gcp project", "google cloud project"]),
-    ("scope.account", "azure", None, ["azure subscription", "subscription"]),
-    ("scope.account", None, None, ["account", "project"]),
+    ("scope.account", "azure", None, ["azure subscription"]),
+    ("scope.account", None, None, ["subscription"]),
+    ("scope.account", None, None, ["account", "project", "project zone cloud service provider"]),
     ("scope.region", None, None, ["region", "aws region", "gcp region", "azure region"]),
-    ("scope.zone", "aws", None, ["availability zone"]),
-    ("scope.zone", None, None, ["zone", "az"]),
+    ("scope.zone", None, None, ["availability zone", "availability zones", "zone", "az"]),
     ("scope.resource_group", "azure", None, ["resource group", "resource groups"]),
     # Network
     ("network.vpc", "aws", None, ["amazon vpc", "aws vpc"]),
     ("network.vpc", "gcp", None, ["vpc network", "gcp vpc", "google vpc"]),
     ("network.vpc", None, None, ["virtual private cloud", "virtual private cloud vpc"]),
-    ("network.vpc", "azure", None, ["virtual network", "virtual networks", "vnet", "azure virtual network"]),
-    ("network.vpc", None, None, ["vpc"]),
+    ("network.vpc", "azure", None, ["vnet", "azure virtual network"]),
+    ("network.vpc", None, None, ["vpc", "virtual network", "virtual networks"]),
     ("network.subnet", None, None, ["subnet", "subnets", "subnetwork", "public subnet", "private subnet"]),
     ("network.subnet", "azure", "with_nsg", ["subnet with network security group", "subnet with nsg"]),
     ("network.security_group", "azure", None, ["network security group", "network security groups", "nsg"]),
     ("network.security_group", None, None, ["security group", "security groups"]),
-    ("network.internet_gateway", "aws", None, ["internet gateway", "igw"]),
-    ("network.nat_gateway", "aws", None, ["nat gateway", "nat gateways"]),
+    ("network.internet_gateway", "aws", None, ["amazon vpc internet gateway", "igw"]),
+    ("network.internet_gateway", None, None, ["internet gateway"]),
+    ("network.nat_gateway", "aws", None, ["amazon vpc nat gateway"]),
     ("network.nat_gateway", "gcp", None, ["cloud nat"]),
     ("network.nat_gateway", "azure", None, ["azure nat gateway"]),
-    ("network.nat_gateway", None, None, ["nat"]),
+    ("network.nat_gateway", None, None, ["nat gateway", "nat gateways", "nat"]),
     # Compute
     ("compute.vm", "aws", None, ["ec2", "amazon ec2", "ec2 instance", "ec2 instances", "elastic compute cloud"]),
     ("compute.vm", "gcp", None, ["compute engine", "gce", "vm instance", "google compute engine"]),
-    ("compute.vm", "azure", None, ["azure virtual machine", "azure vm", "virtual machine", "virtual machines"]),
-    ("compute.vm", None, None, ["vm", "server", "web server", "app server", "application server", "instance", "virtual server"]),
+    ("compute.vm", "azure", None, ["azure virtual machine", "azure vm"]),
+    ("compute.vm", None, None, ["virtual machine", "virtual machines", "vm", "server", "web server", "app server", "application server", "instance", "virtual server"]),
     ("compute.autoscaling", "aws", None, ["auto scaling group", "auto scaling", "autoscaling group", "asg", "amazon ec2 auto scaling", "ec2 auto scaling"]),
     ("compute.autoscaling", "gcp", None, ["managed instance group", "managed instance groups", "mig", "instance group", "instance groups"]),
     ("compute.autoscaling", "azure", None, ["virtual machine scale set", "virtual machine scale sets", "vm scale set", "vm scale sets", "vmss", "scale set"]),
@@ -139,18 +140,20 @@ _PHRASES: list[tuple[str, Optional[str], Optional[str], list[str]]] = [
     ("devops.container_registry", None, None, ["container registry", "docker registry", "image registry"]),
     # Data
     ("storage.object", "aws", None, ["s3", "amazon s3", "s3 bucket", "s3 buckets", "simple storage service", "amazon simple storage service"]),
-    ("storage.object", "gcp", None, ["cloud storage", "gcs", "google cloud storage", "gcs bucket"]),
+    ("storage.object", "gcp", None, ["gcs", "google cloud storage", "gcs bucket"]),
     ("storage.object", "azure", None, ["blob storage", "storage account", "storage accounts", "azure storage", "azure blob storage", "blob container"]),
-    ("storage.object", None, None, ["bucket", "buckets", "object storage", "object store"]),
+    ("storage.object", None, None, ["cloud storage", "bucket", "buckets", "object storage", "object store"]),
     ("database.sql", "aws", None, ["rds", "amazon rds", "relational database service", "rds instance", "db instance"]),
     ("database.sql", "aws", "aurora", ["aurora", "amazon aurora", "aurora cluster"]),
     ("database.sql", "gcp", None, ["cloud sql", "google cloud sql"]),
     ("database.sql", "azure", "postgresql", ["azure database for postgresql", "azure database for postgresql flexible server", "postgresql flexible server"]),
     ("database.sql", "azure", "mysql", ["azure database for mysql", "azure database for mysql flexible server", "mysql flexible server"]),
-    ("database.sql", "azure", "mssql", ["azure sql", "azure sql database", "sql database", "sql databases", "sql server database"]),
-    ("database.sql", None, None, ["database", "databases", "db", "rdbms", "relational database", "postgres", "postgresql", "mysql", "mariadb", "sql server", "sql"]),
+    ("database.sql", "azure", "mssql", ["azure sql", "azure sql database"]),
+    # "SQL Database" is Azure's product name. The variant only matters there.
+    ("database.sql", None, "mssql", ["sql database", "sql databases"]),
+    ("database.sql", None, None, ["sql server database", "database", "databases", "db", "rdbms", "relational database", "postgres", "postgresql", "mysql", "mariadb", "sql server", "sql"]),
     ("database.nosql", "aws", None, ["dynamodb", "amazon dynamodb", "dynamo db", "dynamodb table"]),
-    ("database.nosql", "gcp", None, ["firestore", "cloud firestore", "datastore"]),
+    ("database.nosql", "gcp", None, ["firestore", "cloud firestore"]),
     ("database.nosql", "azure", None, ["cosmos db", "cosmosdb", "azure cosmos db"]),
     ("database.nosql", None, None, ["nosql", "nosql database", "key value store", "document database"]),
     ("database.cache", "aws", None, ["elasticache", "amazon elasticache", "elasticache for redis"]),
@@ -172,27 +175,27 @@ _PHRASES: list[tuple[str, Optional[str], Optional[str], list[str]]] = [
     ("edge.load_balancer", "aws", "network", ["nlb", "network load balancer"]),
     ("edge.load_balancer", "gcp", None, ["cloud load balancing", "google cloud load balancing"]),
     ("edge.load_balancer", "azure", "application_gateway", ["application gateway", "application gateways", "app gateway"]),
-    ("edge.load_balancer", "azure", None, ["azure load balancer", "load balancers"]),
-    ("edge.load_balancer", None, None, ["load balancer", "lb", "load balancing"]),
+    ("edge.load_balancer", "azure", None, ["azure load balancer"]),
+    ("edge.load_balancer", None, None, ["load balancers", "load balancer", "lb", "load balancing"]),
     ("edge.api_gateway", "aws", None, ["amazon api gateway", "aws api gateway"]),
     ("edge.api_gateway", "gcp", None, ["google api gateway", "gcp api gateway"]),
     ("edge.api_gateway", "azure", None, ["api management", "api management services", "apim", "azure api management"]),
     ("edge.api_gateway", None, None, ["api gateway"]),
     ("edge.cdn", "aws", None, ["cloudfront", "amazon cloudfront"]),
     ("edge.cdn", "gcp", None, ["cloud cdn", "google cloud cdn"]),
-    ("edge.cdn", "azure", None, ["front door", "azure front door", "front door and cdn profiles", "cdn profiles", "azure cdn"]),
+    ("edge.cdn", "azure", None, ["front door", "front doors", "azure front door", "front door and cdn profiles", "cdn profiles", "azure cdn"]),
     ("edge.cdn", None, None, ["cdn", "content delivery network"]),
     ("edge.dns", "aws", None, ["route 53", "route53", "amazon route 53", "hosted zone"]),
     ("edge.dns", "gcp", None, ["cloud dns", "google cloud dns"]),
-    ("edge.dns", "azure", None, ["azure dns", "dns zones", "dns zone"]),
-    ("edge.dns", None, None, ["dns"]),
+    ("edge.dns", "azure", None, ["azure dns"]),
+    ("edge.dns", None, None, ["dns zones", "dns zone", "dns"]),
     # Security
     ("security.secret", "aws", None, ["secrets manager", "aws secrets manager"]),
     ("security.secret", "gcp", None, ["secret manager", "google secret manager"]),
     ("security.secret", "azure", None, ["key vault", "key vaults", "azure key vault"]),
     ("security.secret", None, None, ["secrets", "secret store"]),
     ("security.kms", "aws", None, ["kms", "aws kms", "key management service"]),
-    ("security.kms", "gcp", None, ["cloud kms", "cloud key management service"]),
+    ("security.kms", "gcp", None, ["cloud kms", "cloud key management service", "key management service"]),
     ("security.kms", None, None, ["encryption key", "kms key"]),
     # Actors
     ("actor.user", None, None, [
@@ -203,29 +206,55 @@ _PHRASES: list[tuple[str, Optional[str], Optional[str], list[str]]] = [
     ]),
 ]
 
-# Drawn services that look like a supported kind but would generate the wrong
-# resource. They are reported as unsupported instead of being mapped.
+# Services a label may name that contain a supported word but are something
+# else ("RDS Proxy", "VPC peering"). They are reported, never mapped to the
+# nearest match. Icons need no such list: an icon counts as a supported service
+# only when every word of its name is explained (see classify.py).
 UNSUPPORTED: list[tuple[Optional[str], list[str]]] = [
     ("aws", ["app runner", "eventbridge", "event bridge", "step functions", "kinesis", "redshift", "documentdb",
-             "neptune", "memorydb", "elastic beanstalk", "lightsail", "batch", "glue", "athena", "opensearch",
-             "cognito", "waf", "shield", "efs", "elastic file system", "fsx", "msk", "mq", "amazon mq",
+             "neptune", "memorydb", "elastic beanstalk", "lightsail", "aws batch", "aws glue", "athena", "opensearch",
+             "cognito", "waf", "aws shield", "efs", "elastic file system", "fsx", "msk", "amazon mq",
              "global accelerator", "transit gateway", "direct connect", "vpn gateway", "appsync", "amplify",
-             "spot fleet", "elastic beanstalk container", "cloudtrail", "cloudwatch"]),
+             "spot fleet", "cloudtrail", "cloudwatch", "cloudformation", "certificate manager", "identity and access management",
+             "vpc peering", "vpc endpoint", "vpc endpoints", "privatelink", "rds proxy", "database migration service", "dms",
+             "lambda edge", "s3 glacier", "ec2 image builder", "site to site vpn", "client vpn", "elastic ip", "route table",
+             "network acl", "dynamodb accelerator", "dynamodb streams", "ecs ec2", "sagemaker", "bedrock", "guardduty",
+             "systems manager", "parameter store", "codepipeline", "codebuild", "codedeploy", "simple email service", "amazon ses",
+             "timestream", "firehose", "storage gateway", "aws backup", "aws config", "amazon connect", "cloudfront functions",
+             "iot core", "iot greengrass", "cloud map", "network firewall", "api gateway logs"]),
     ("gcp", ["bigquery", "bigtable", "spanner", "dataflow", "dataproc", "app engine", "cloud build", "cloud armor",
-             "filestore", "apigee", "eventarc", "workflows", "composer", "vertex ai", "alloydb"]),
-    ("azure", ["event grid", "event hubs", "event hub", "logic apps", "app service", "web app", "web apps",
-               "container instances", "synapse", "data factory", "azure files", "file shares", "storage queue",
-               "queue storage", "firewall", "azure firewall", "vpn gateway", "expressroute", "sql managed instance",
-               "cache for memcached"]),
-    (None, ["memcached", "memcache", "elasticsearch", "kafka", "rabbitmq"]),
+             "filestore", "apigee", "eventarc", "cloud workflows", "cloud composer", "vertex ai", "alloydb", "cloud vpn",
+             "cloud interconnect", "cloud router", "cloud scheduler", "cloud logging", "cloud monitoring", "persistent disk",
+             "cloud endpoints", "identity aware proxy", "cloud run for anthos", "anthos", "cloud datastore", "cloud run jobs"]),
+    ("azure", ["event grid", "event hubs", "event hub", "logic apps", "logic app", "app service", "app services", "web app", "web apps",
+               "static web app", "container instances", "synapse", "data factory", "azure files", "file shares", "storage queue",
+               "queue storage", "table storage", "azure firewall", "azure bastion", "virtual network gateway", "expressroute", "express route",
+               "sql managed instance", "traffic manager", "private endpoint", "private link", "azure monitor", "application insights",
+               "log analytics", "azure active directory", "entra id", "azure devops", "azure openai", "azure batch", "databricks",
+               "notification hubs", "signalr", "stream analytics", "iot hub", "managed disk", "network interface", "application security group"]),
+    (None, ["memcached", "memcache", "elasticsearch", "kafka", "rabbitmq", "firewall", "vpn"]),
 ]
 
-# Grouping and decoration shapes from the cloud libraries. They enclose other
-# shapes but create nothing, so they are ignored rather than matched.
+# Shapes that only group or decorate. They enclose other shapes but create
+# nothing, so they are ignored rather than matched.
 IGNORED = [
-    "server contents", "corporate data center", "generic group", "data center", "on premises",
-    "logo container", "app service plan",
+    "server contents", "corporate data center", "generic group", "data center", "on premises", "logo container",
+    "app service plan", "app service plan container", "ecs cluster", "container apps environment", "container apps environments",
+    "external data sources", "external infrastructure", "external saas providers", "infrastructure system", "logical grouping",
+    "logical groups", "optional component", "replica pool", "colo dc", "container pod", "container system", "arch category", "custom group",
 ]
+
+# Words in an icon's class name that say nothing about the service: Lucid's
+# prefixes, sizes and styles, and words for one instance of the service.
+ICON_NOISE = {
+    "arch", "res", "icon", "container", "light", "dark", "alt", "alternate", "service", "services", "instance", "instances",
+    "server", "servers", "cluster", "table", "bucket", "buckets", "with", "objects", "queue", "topic", "distribution",
+    "repository", "default", "purple", "group", "logo", "contents",
+}
+
+# Generic pictograms from the AWS library's "general resources". A picture of a
+# server is as often an on-premises machine as an EC2 instance.
+PICTOGRAMS = {"server", "servers", "database", "generic", "traditional"}
 
 CLOUD_WORDS = {
     "aws": "aws",
@@ -275,6 +304,17 @@ def _basic_tokens(text: str) -> list[str]:
     return [t for t in _NON_ALNUM.sub(" ", text.lower()).split() if t and t not in _STOPWORDS]
 
 
+def _split_glued(word: str, vocab: set[str], parts: int = 3) -> Optional[list[str]]:
+    """Split "awswafaws" into known words, using as few as possible."""
+    for allowed in range(2, parts + 1):
+        for i in range(2, len(word) - 1):
+            if word[:i] in vocab:
+                rest = [word[i:]] if word[i:] in vocab else _split_glued(word[i:], vocab, allowed - 1) if allowed > 2 else None
+                if rest:
+                    return [word[:i], *rest]
+    return None
+
+
 def _repair(words: list[str]) -> list[str]:
     """Fix camelCase splits using the phrase vocabulary.
 
@@ -297,12 +337,7 @@ def _repair(words: list[str]) -> list[str]:
         if m and m.group(1) in vocab:
             out.extend([m.group(1), m.group(2)])
             continue
-        split = None
-        for i in range(2, len(w) - 1):
-            if w[:i] in vocab and w[i:] in vocab:
-                split = [w[:i], w[i:]]
-                break
-        out.extend(split or [w])
+        out.extend(_split_glued(w, vocab) or [w])
     merged: list[str] = []
     i = 0
     while i < len(out):
@@ -371,11 +406,16 @@ def find_sequence(haystack: list[str], needle: tuple[str, ...]) -> int:
     return -1
 
 
-def match_phrases(words: list[str]) -> list[tuple[Phrase, int]]:
-    """All non-overlapping phrase matches, longest first."""
+def match_phrases(words: list[str], cloud: Optional[str] = None) -> list[tuple[Phrase, int]]:
+    """All non-overlapping phrase matches, longest first.
+
+    With `cloud`, phrases that belong to another cloud are left out.
+    """
     used = [False] * len(words)
     found = []
     for phrase in PHRASES:
+        if cloud and phrase.cloud and phrase.cloud != cloud:
+            continue
         start = 0
         while True:
             idx = find_sequence(words[start:], phrase.words)
@@ -416,19 +456,27 @@ def cloud_words(words: list[str]) -> set[str]:
 # Hints read from free text (labels): regions, sizes, CIDRs, engines...
 
 AWS_REGION = re.compile(
-    r"\b((?:us|eu|ap|sa|ca|me|af|il|mx)(?:-gov)?-(?:north|south|east|west|central|northeast|southeast|northwest|southwest)-\d)([a-f])?\b"
+    r"\b((?:us|eu|ap|sa|ca|me|af|il|mx|cn)(?:-gov)?-(?:north|south|east|west|central|northeast|southeast|northwest|southwest)-\d)([a-f])?\b"
 )
 GCP_REGION = re.compile(
-    r"\b((?:us|europe|asia|australia|northamerica|southamerica|me|africa)-(?:north|south|east|west|central|northeast|southeast|northwest|southwest)\d)(?:-([a-f]))?\b"
+    r"\b((?:us|europe|asia|australia|northamerica|southamerica|me|africa)-(?:north|south|east|west|central|northeast|southeast|northwest|southwest)\d{1,2})(?:-([a-f]))?\b"
 )
-AZURE_REGIONS = {
-    "eastus", "eastus2", "westus", "westus2", "westus3", "centralus", "northcentralus", "southcentralus",
-    "westcentralus", "canadacentral", "canadaeast", "brazilsouth", "northeurope", "westeurope", "uksouth",
-    "ukwest", "francecentral", "germanywestcentral", "norwayeast", "swedencentral", "switzerlandnorth",
-    "polandcentral", "italynorth", "spaincentral", "australiaeast", "australiasoutheast", "australiacentral",
-    "eastasia", "southeastasia", "japaneast", "japanwest", "koreacentral", "centralindia", "southindia",
-    "westindia", "uaenorth", "southafricanorth", "qatarcentral", "israelcentral", "mexicocentral",
-    "newzealandnorth",
+# Azure region names, written as Azure displays them. "UK South" and "uksouth" both match.
+_AZURE_DISPLAY = """East US|East US 2|West US|West US 2|West US 3|Central US|North Central US|South Central US|West Central US|Canada Central
+Canada East|Brazil South|Brazil Southeast|North Europe|West Europe|UK South|UK West|France Central|France South|Germany West Central|Germany North
+Norway East|Norway West|Sweden Central|Switzerland North|Switzerland West|Poland Central|Italy North|Spain Central|Austria East|Belgium Central
+Denmark East|Australia East|Australia Southeast|Australia Central|Australia Central 2|East Asia|Southeast Asia|Japan East|Japan West|Korea Central|Korea South
+Central India|South India|West India|Jio India West|UAE North|UAE Central|South Africa North|South Africa West|Qatar Central|Israel Central
+Mexico Central|Chile Central|Malaysia West|Indonesia Central|New Zealand North"""
+AZURE_REGIONS = {"".join(name.lower().split()) for name in re.split(r"[|\n]", _AZURE_DISPLAY)}
+# The names AWS shows next to its region codes.
+AWS_REGION_NAMES = {
+    "n virginia": "us-east-1", "north virginia": "us-east-1", "ohio": "us-east-2", "n california": "us-west-1", "oregon": "us-west-2",
+    "ireland": "eu-west-1", "london": "eu-west-2", "paris": "eu-west-3", "frankfurt": "eu-central-1", "zurich": "eu-central-2",
+    "stockholm": "eu-north-1", "milan": "eu-south-1", "spain": "eu-south-2", "sydney": "ap-southeast-2", "melbourne": "ap-southeast-4",
+    "singapore": "ap-southeast-1", "tokyo": "ap-northeast-1", "seoul": "ap-northeast-2", "osaka": "ap-northeast-3", "mumbai": "ap-south-1",
+    "hyderabad": "ap-south-2", "jakarta": "ap-southeast-3", "hong kong": "ap-east-1", "bahrain": "me-south-1", "uae": "me-central-1",
+    "cape town": "af-south-1", "sao paulo": "sa-east-1", "montreal": "ca-central-1", "calgary": "ca-west-1", "tel aviv": "il-central-1",
 }
 CIDR = re.compile(r"\b(\d{1,3}(?:\.\d{1,3}){3}/\d{1,2})\b")
 AWS_INSTANCE = re.compile(
@@ -439,7 +487,9 @@ GCP_MACHINE = re.compile(
 )
 GCP_SQL_TIER = re.compile(r"\b(db-(?:f1-micro|g1-small|custom-\d+-\d+|perf-optimized-n-\d+))\b")
 AZURE_SIZE = re.compile(r"\b(Standard_[A-Za-z0-9_]+)\b")
-PORT = re.compile(r"(?:port\s*|:)(\d{2,5})\b", re.IGNORECASE)
+_PORT = re.compile(r"(?:\bport\s*:?\s*|\b(?:tcp|udp|https?)\s*[/:( ]\s*|:)(\d{2,5})\b(?!\.\d)", re.IGNORECASE)
+_CLOCK = re.compile(r"\b\d{1,2}:\d{2}(?::\d{2})?\b(?!\d)")
+_SHORT_PORTS = {20, 21, 22, 23, 25, 53, 80, 88}
 ENGINES = [
     ("sqlserver", ("sql", "server")),
     ("sqlserver", ("mssql",)),
@@ -448,7 +498,23 @@ ENGINES = [
     ("postgres", ("postgres",)),
     ("mysql", ("mysql",)),
     ("mariadb", ("mariadb",)),
+    ("oracle", ("oracle",)),
+    ("memcached", ("memcached",)),
+    ("valkey", ("valkey",)),
 ]
+
+
+def port_in(text: str) -> Optional[int]:
+    """A port such as ":8080", "port 5432" or "TCP/443". Clock times are not ports."""
+    for m in _PORT.finditer(_CLOCK.sub(" ", text)):
+        port = int(m.group(1))
+        if port in _SHORT_PORTS or 100 <= port <= 65535:
+            return port
+    return None
+
+
+def engine_in(words: list[str]) -> Optional[str]:
+    return next((engine for engine, needle in ENGINES if find_sequence(words, needle) >= 0), None)
 
 
 def regions_in(text: str) -> list[tuple[str, str, Optional[str]]]:
@@ -459,10 +525,21 @@ def regions_in(text: str) -> list[tuple[str, str, Optional[str]]]:
         out.append(("aws", m.group(1), m.group(2)))
     for m in GCP_REGION.finditer(lowered):
         out.append(("gcp", m.group(1), m.group(2)))
-    for word in _NON_ALNUM.sub(" ", lowered).split():
-        if word in AZURE_REGIONS:
-            out.append(("azure", word, None))
+    words = _NON_ALNUM.sub(" ", lowered).split()
+    i = 0
+    while i < len(words):
+        # Longest name first, so "East US 2" is not read as "East US".
+        size = next((n for n in (4, 3, 2, 1) if "".join(words[i : i + n]) in AZURE_REGIONS and i + n <= len(words)), 0)
+        if size:
+            out.append(("azure", "".join(words[i : i + size]), None))
+        i += size or 1
     return out
+
+
+def aws_region_named(text: str) -> Optional[str]:
+    """The region for a place name such as "Europe (Ireland)"."""
+    text = " " + " ".join(tokens(text)) + " "
+    return next((code for name, code in AWS_REGION_NAMES.items() if f" {name} " in text), None)
 
 
 def label_hints(text: str) -> dict[str, str]:
@@ -479,18 +556,14 @@ def label_hints(text: str) -> dict[str, str]:
         hints["size"] = m.group(1)
     elif m := AZURE_SIZE.search(text):
         hints["size"] = m.group(1)
-    for engine, needle in ENGINES:
-        if find_sequence(words, needle) >= 0:
-            hints["engine"] = engine
-            break
-    if m := PORT.search(text):
-        port = int(m.group(1))
-        if 1 <= port <= 65535:
-            hints["port"] = str(port)
-    if "public" in words or "internet facing" in " ".join(words):
-        hints["public"] = "true"
-    elif "private" in words or "internal" in words:
-        hints["public"] = "false"
+    if engine := engine_in(words):
+        hints["engine"] = engine
+    if port := port_in(text):
+        hints["port"] = str(port)
+    # The first word wins: "Private subnet (no public access)" is private.
+    exposure = next((w for w in words if w in ("public", "private", "internal")), None)
+    if exposure or "internet facing" in " ".join(words):
+        hints["public"] = "false" if exposure in ("private", "internal") else "true"
     if "fifo" in words:
         hints["fifo"] = "true"
     if "https" in words:
@@ -541,6 +614,10 @@ PROP_ALIASES = {
     "cpu": ["cpu", "vcpu"],
     "protocol": ["protocol", "listener_protocol"],
 }
+TEMPLATE_OPTIONS = ("size", "image", "port", "storage_gb", "health_path")
+"""What the servers of an auto scaling group have in common."""
+PLACEMENT_OPTIONS = {"cloud", "service", "name", "resource_name", "skip", "region", "zone", "variant", "parent", "terraform_type", "role", "cidr"}
+"""Options that placement and naming use before any generator runs."""
 _PROP_LOOKUP = {alias: canonical for canonical, aliases in PROP_ALIASES.items() for alias in aliases}
 _PREFIXES = ("drawform.", "drawform:", "drawform_", "terraform.", "terraform:")
 
@@ -570,6 +647,49 @@ def normalise_data(data: dict[str, str]) -> tuple[dict[str, str], dict[str, str]
         else:
             unknown.append(key)
     return props, passthrough, unknown
+
+
+_QUANTITY = re.compile(r"^(\d+(?:\.\d+)?)\s*(m|mb|mi|mib|g|gb|gi|gib|t|tb|ti|tib)?$", re.IGNORECASE)
+_IN_MB = {"m": 1, "g": 1024, "t": 1024 * 1024}
+_YES, _NO = {"1", "true", "yes", "y", "on"}, {"0", "false", "no", "n", "off"}
+_DOMAIN = re.compile(r"^(?=.{4,253}$)(?:[a-z0-9_](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$")
+
+
+def _megabytes(value: str, bare: Callable[[float], str]) -> int:
+    """A quantity in MB, or 0. `bare` names the unit of a number without one."""
+    m = _QUANTITY.fullmatch(value)
+    return round(float(m.group(1)) * _IN_MB[(m.group(2) or bare(float(m.group(1))))[0].lower()]) if m else 0
+
+
+def check_value(key: str, value: str) -> Optional[str]:
+    """One option in its standard form, or None when the value makes no sense."""
+    if key in ("fifo", "multi_az", "public", "skip"):
+        low = value.lower()
+        return "true" if low in _YES else "false" if low in _NO else None
+    if key in ("port", "min", "max", "count"):
+        low, high = (1, 65535) if key == "port" else (0, 1000)
+        return str(int(value)) if re.fullmatch(r"\d{1,6}", value) and low <= int(value) <= high else None
+    if key == "memory":
+        # A bare 512 is MB, and a bare 2 can only be GB.
+        mb = _megabytes(value, lambda n: "m" if n >= 64 else "g")
+        return str(mb) if mb else None
+    if key == "storage_gb":
+        mb = _megabytes(value, lambda n: "g")
+        return str(max(1, -(-mb // 1024))) if mb else None
+    if key == "cpu":
+        m = re.fullmatch(r"(\d+(?:\.\d+)?)\s*(?:v?cpus?)?", value, re.IGNORECASE)
+        cpu = float(m.group(1)) if m else 0
+        return f"{cpu / 1024 if cpu >= 64 else cpu:g}" if cpu else None
+    if key == "domain":
+        domain = re.sub(r"^[a-z]+://", "", value.lower()).strip("/. ")
+        return domain if _DOMAIN.fullmatch(domain) else None
+    if key == "health_path":
+        return "/" + value.lstrip("/") if not re.search(r"\s", value) else None
+    if key == "version":
+        return value.lstrip("vV") if re.fullmatch(r"[vV]?\d+(\.\d+)*", value) else None
+    if key in ("image", "size", "engine_version", "hash_key"):
+        return value if re.fullmatch(r"[\w.:/@+-]+", value) else None
+    return value
 
 
 def resolve_service(value: str) -> Optional[Phrase]:

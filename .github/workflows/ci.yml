@@ -42,8 +42,14 @@ jobs:
       - name: Run the unit tests
         run: python -m unittest discover -s tests
 
+      - name: Try more random diagrams
+        env:
+          DRAWFORM_FUZZ: "3000"
+          DRAWFORM_FUZZ_FIRST: "100000"
+        run: python -m unittest tests/test_robustness.py
+
   terraform:
-    name: Terraform fmt and validate
+    name: Terraform fmt, validate and mocked apply
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -70,7 +76,10 @@ jobs:
           path: ~/.terraform.d/plugin-cache
           key: terraform-providers-${{ runner.os }}-${{ hashFiles('tests/golden/**/versions.tf') }}
 
-      - name: Check every golden output with terraform fmt and validate
+      - name: Install drawform
+        run: python -m pip install .
+
+      - name: Check with terraform fmt, validate and a mocked apply
         env:
           DRAWFORM_VALIDATE: "1"
         run: DRAWFORM_TERRAFORM="$(command -v terraform)" python -m unittest tests.test_terraform -v

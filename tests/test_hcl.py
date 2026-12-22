@@ -12,10 +12,15 @@ class EscapingTests(unittest.TestCase):
     def test_quotes_backslashes_and_control_characters(self):
         self.assertEqual(hcl.quote('a"b\\c'), '"a\\"b\\\\c"')
         self.assertEqual(hcl.quote("line1\nline2\ttab\r"), '"line1\\nline2\\ttab\\r"')
-        self.assertEqual(hcl.quote("bell\x07"), '"bell\\u0007"')
+        self.assertEqual(hcl.quote("bell\x07"), '"bell"')
 
     def test_lone_dollar_and_percent_are_kept(self):
         self.assertEqual(hcl.quote("cost $5 or 10%"), '"cost $5 or 10%"')
+
+    def test_a_line_break_cannot_end_a_name_early(self):
+        out = hcl.render([Block("locals").set("m", {"name\n": 1, "x\n}\nresource": 2})])
+        self.assertIn('"name\\n"', out)
+        self.assertEqual(out.count("\n"), 6)
 
     def test_template_interpolates_only_exprs(self):
         t = hcl.template(Expr("var.name_prefix"), "-${evil}")

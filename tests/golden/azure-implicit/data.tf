@@ -1,5 +1,5 @@
 resource "azurerm_storage_account" "website" {
-  name                            = "${substr(replace("${var.name_prefix}website", "-", ""), 0, 18)}${random_string.suffix.result}"
+  name                            = "${substr(replace(var.name_prefix, "-", ""), 0, 8)}website${random_string.suffix.result}"
   resource_group_name             = azurerm_resource_group.main.name
   location                        = var.location
   account_tier                    = "Standard"
@@ -19,7 +19,7 @@ resource "azurerm_storage_container" "website" {
 }
 
 resource "azurerm_postgresql_flexible_server" "orders_db" {
-  name                  = "${trimsuffix(substr("${var.name_prefix}-orders-db", 0, 56), "-")}-${random_string.suffix.result}"
+  name                  = "${var.name_prefix}-orders-db-${random_string.suffix.result}"
   resource_group_name   = azurerm_resource_group.main.name
   location              = var.location
   version               = "16"

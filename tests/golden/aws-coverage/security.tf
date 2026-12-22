@@ -1,5 +1,5 @@
 resource "aws_kms_key" "ledger_key" {
-  description             = "Ledger key (aws-coverage)"
+  description             = "Ledger key"
   enable_key_rotation     = true
   deletion_window_in_days = 30
   policy = jsonencode({

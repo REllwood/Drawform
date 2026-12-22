@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from typing import Any, Iterable, Union
 
 INDENT = "  "
-_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]*$")
+_IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*")
 _SHORT_LIST = 70
 
 
@@ -134,7 +134,9 @@ def _escape(text: str) -> str:
             out.append(ch + ch + "{")
             i += 1
         elif ord(ch) < 0x20 or ord(ch) == 0x7F:
-            out.append(f"\\u{ord(ch):04x}")
+            pass  # No cloud accepts control characters in a name or description.
+        elif 0xD800 <= ord(ch) <= 0xDFFF:
+            out.append("\ufffd")  # Half of a broken emoji. It cannot be written as UTF-8.
         else:
             out.append(ch)
         i += 1
@@ -147,7 +149,7 @@ def quote(text: str) -> str:
 
 
 def _key(name: str) -> str:
-    return name if _IDENT_RE.match(name) else quote(name)
+    return name if _IDENT_RE.fullmatch(name) else quote(name)
 
 
 # ---------------------------------------------------------------------------
@@ -246,6 +248,11 @@ def jsonencode(value: Any) -> Any:
 
 
 def _attr_lines(key: str, value: Any, level: int) -> list[_Line]:
+    if isinstance(value, Expr) and "\n" in value.text:
+        # Written by hand over several lines, already indented relative to its own first line.
+        first, *rest = value.text.split("\n")
+        steps = [(len(line) - len(line.lstrip())) // len(INDENT) for line in rest]
+        return [(level, None, f"{key} = {first}"), *((level + step, None, line.strip()) for step, line in zip(steps, rest))]
     if not isinstance(value, _Wrapped) and _fits_inline(value):
         return [(level, key, _inline(value))]
     opener, inner, closer = _value_lines(value, level)

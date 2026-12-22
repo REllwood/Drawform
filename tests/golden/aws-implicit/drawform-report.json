@@ -5,12 +5,12 @@
     "aws"
   ],
   "summary": {
-    "infos": 3,
+    "infos": 4,
     "lines_applied": 5,
     "lines_unsupported": 1,
     "shapes_actor": 1,
     "shapes_resource": 7,
-    "warnings": 3
+    "warnings": 4
   },
   "shapes": [
     {
@@ -262,6 +262,13 @@
     {
       "level": "info",
       "code": "placeholder-image",
+      "message": "\"Web server\" starts plain Amazon Linux 2023 with nothing listening. Set shape data image=ami-... or install your software",
+      "shape_id": "web",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "placeholder-image",
       "message": "\"Worker service\" runs a placeholder nginx image. Set shape data image=... or connect it to a container registry",
       "shape_id": "svc",
       "page_id": "p1"
@@ -286,6 +293,13 @@
       "message": "Connector \"Cron job\" connects \"App DB\" was not wired: the function is not in the VPC",
       "shape_id": null,
       "page_id": null
+    },
+    {
+      "level": "warning",
+      "code": "no-egress",
+      "message": "\"Web server\" runs in private subnets with no NAT gateway, so it cannot reach AWS APIs or the internet. Draw a NAT gateway or add VPC endpoints",
+      "shape_id": "web",
+      "page_id": "p1"
     },
     {
       "level": "warning",

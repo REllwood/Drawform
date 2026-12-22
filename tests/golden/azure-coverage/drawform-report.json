@@ -5,11 +5,12 @@
     "azure"
   ],
   "summary": {
-    "infos": 6,
-    "lines_applied": 19,
+    "infos": 11,
+    "lines_applied": 18,
+    "lines_unsupported": 1,
     "shapes_actor": 1,
     "shapes_resource": 26,
-    "warnings": 2
+    "warnings": 5
   },
   "shapes": [
     {
@@ -279,6 +280,8 @@
         "shape \"FunctionAppsAzure2024\" is \"function apps\""
       ],
       "addresses": [
+        "azurerm_storage_account.hooks_host",
+        "azurerm_storage_container.hooks_deployments",
         "azurerm_service_plan.hooks",
         "azurerm_function_app_flex_consumption.hooks"
       ]
@@ -475,7 +478,7 @@
       "verb": "ingress",
       "direction": "as drawn",
       "effects": [
-        "public endpoint"
+        "public IP on port 80"
       ],
       "evidence": [
         "\"Users\" ingress \"Public LB\" (as drawn)"
@@ -489,7 +492,7 @@
       "verb": "routes",
       "direction": "as drawn",
       "effects": [
-        "backend on port 8080"
+        "port 80 leads to port 8080"
       ],
       "evidence": [
         "\"Public LB\" routes \"VM scale set\" (as drawn)"
@@ -503,7 +506,7 @@
       "verb": "connects",
       "direction": "as drawn",
       "effects": [
-        "network path to MySQL flexible server on port 3306"
+        "reaches port 3306 through the virtual network"
       ],
       "evidence": [
         "\"VM scale set\" connects \"MySQL flexible server\" (as drawn)"
@@ -517,7 +520,7 @@
       "verb": "pulls",
       "direction": "as drawn",
       "effects": [
-        "AcrPull for the kubelet identity"
+        "role assignment: AcrPull"
       ],
       "evidence": [
         "\"AKS\" pulls \"Container registry\" (as drawn)"
@@ -545,7 +548,7 @@
       "verb": "connects",
       "direction": "as drawn",
       "effects": [
-        "network path to Reporting on port 1433"
+        "reaches port 1433 through the virtual network"
       ],
       "evidence": [
         "\"AKS\" connects \"Reporting\" (as drawn)"
@@ -559,7 +562,7 @@
       "verb": "routes",
       "direction": "as drawn",
       "effects": [
-        "API Management API at /orders"
+        "API Management path /orders/*"
       ],
       "evidence": [
         "\"API Management\" routes \"Orders\" (as drawn)"
@@ -573,7 +576,7 @@
       "verb": "routes",
       "direction": "as drawn",
       "effects": [
-        "API Management API at /hooks"
+        "API Management path /, /*"
       ],
       "evidence": [
         "\"API Management\" routes \"Hooks\" (as drawn)"
@@ -587,7 +590,7 @@
       "verb": "triggers",
       "direction": "as drawn",
       "effects": [
-        "identity-based trigger settings and role (declare the trigger in the function code)"
+        "identity-based trigger settings and role. Declare the trigger in the function code with the connection name ServiceBusConnection"
       ],
       "evidence": [
         "\"Service Bus topic\" triggers \"Hooks\" (as drawn)"
@@ -611,14 +614,13 @@
       "line_id": "l10",
       "source_id": "inbox",
       "target_id": "hooks",
-      "status": "applied",
+      "status": "unsupported",
       "verb": "triggers",
       "direction": "as drawn",
-      "effects": [
-        "identity-based trigger settings and role (declare the trigger in the function code)"
-      ],
+      "effects": [],
       "evidence": [
-        "\"Inbox\" triggers \"Hooks\" (as drawn)"
+        "\"Inbox\" triggers \"Hooks\" (as drawn)",
+        "Flex Consumption functions only hear about new blobs through Event Grid, and its subscription can only be made once the function code is deployed. Deploy the code, then add azurerm_eventgrid_event_subscription"
       ]
     },
     {
@@ -629,7 +631,7 @@
       "verb": "uses",
       "direction": "as drawn",
       "effects": [
-        "Cosmos DB data-plane role assignment"
+        "Cosmos DB role assignment: data reader"
       ],
       "evidence": [
         "\"Orders\" uses \"Profiles\" (as drawn)"
@@ -643,7 +645,7 @@
       "verb": "connects",
       "direction": "as drawn",
       "effects": [
-        "network path to Redis cache"
+        "Redis data access over its public address"
       ],
       "evidence": [
         "\"Orders\" connects \"Redis cache\" (as drawn)"
@@ -671,7 +673,7 @@
       "verb": "uses",
       "direction": "as drawn",
       "effects": [
-        "role assignment: Service Bus data roles"
+        "role assignment: Azure Service Bus Data Sender"
       ],
       "evidence": [
         "\"Orders\" uses \"Work\" (as drawn)"
@@ -699,7 +701,7 @@
       "verb": "alias",
       "direction": "as drawn",
       "effects": [
-        "CNAME record"
+        "DNS record and Front Door custom domain with a managed certificate"
       ],
       "evidence": [
         "\"example.com\" alias \"Edge\" (as drawn)"
@@ -713,7 +715,7 @@
       "verb": "origin",
       "direction": "as drawn",
       "effects": [
-        "Front Door origin and route"
+        "Front Door sends /* to it"
       ],
       "evidence": [
         "\"Edge\" origin \"Orders\" (as drawn)"
@@ -727,7 +729,7 @@
       "verb": "ingress",
       "direction": "as drawn",
       "effects": [
-        "public endpoint"
+        "public entry point"
       ],
       "evidence": [
         "\"Users\" ingress \"example.com\" (as drawn)"
@@ -735,6 +737,20 @@
     }
   ],
   "findings": [
+    {
+      "level": "info",
+      "code": "chosen-cidr",
+      "message": "Address ranges were chosen for \"hub\", \"web\", \"data\", \"sql\" and 2 more, in the order they are drawn. Write the ranges into the diagram before you deploy, because a range that changes later replaces the subnet and everything in it",
+      "shape_id": null,
+      "page_id": null
+    },
+    {
+      "level": "info",
+      "code": "role-delay",
+      "message": "\"Encryption key\": Azure can take a few minutes to apply the role that lets Terraform create the key. If the first apply is refused, run it again",
+      "shape_id": "key",
+      "page_id": "p1"
+    },
     {
       "level": "warning",
       "code": "password-in-state",
@@ -751,8 +767,22 @@
     },
     {
       "level": "info",
+      "code": "placeholder-image",
+      "message": "\"VM scale set\" starts plain Ubuntu 24.04 with nothing listening. Set shape data image=publisher:offer:sku:version or install your software",
+      "shape_id": "vmss",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
       "code": "workload-identity",
-      "message": "\"AKS\": grants from connectors go to the kubelet identity. Use Workload Identity for per-pod access",
+      "message": "\"AKS\": grants from connectors go to the kubelet identity, which every pod can use. Use Workload Identity for per-pod access",
+      "shape_id": "cluster",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "public-endpoint",
+      "message": "\"AKS\": the Kubernetes API is reachable from the internet and protected by its credentials. Limit it with tf.api_server_access_profile.authorized_ip_ranges",
       "shape_id": "cluster",
       "page_id": "p1"
     },
@@ -766,29 +796,57 @@
     {
       "level": "info",
       "code": "function-code",
-      "message": "\"Hooks\": Terraform creates the Function App. Deploy the code and declare triggers in it (func azure functionapp publish)",
+      "message": "\"Hooks\": Terraform creates the Function App without code. Declare its triggers in the code and deploy it with func azure functionapp publish. HTTP triggers ask for a key unless their authLevel is anonymous",
+      "shape_id": "hooks",
+      "page_id": "p1"
+    },
+    {
+      "level": "warning",
+      "code": "key-in-state",
+      "message": "\"Hooks\": the Functions host needs a storage key, so the key of its own storage account is kept in Terraform state. Protect the state file",
       "shape_id": "hooks",
       "page_id": "p1"
     },
     {
       "level": "info",
       "code": "entra-db-user",
-      "message": "\"AKS\" signs in to \"Reporting\" with its managed identity. Create the matching database role inside the database",
-      "shape_id": "cluster",
+      "message": "\"MySQL flexible server\" gives its clients no database login by itself. Sign in as dbadmin once and create a user for them",
+      "shape_id": "mysql",
       "page_id": "p1"
     },
     {
       "level": "info",
-      "code": "redis-access",
-      "message": "\"Orders\" needs a Redis access policy assignment for its managed identity on \"Redis cache\"",
+      "code": "entra-db-user",
+      "message": "\"Reporting\" gives its clients no database login by itself. Sign in as the administrator once and create a user for their managed identities",
+      "shape_id": "report",
+      "page_id": "p1"
+    },
+    {
+      "level": "warning",
+      "code": "unsupported-connection",
+      "message": "Connector \"Inbox\" triggers \"Hooks\" was not wired: Flex Consumption functions only hear about new blobs through Event Grid, and its subscription can only be made once the function code is deployed. Deploy the code, then add azurerm_eventgrid_event_subscription",
+      "shape_id": null,
+      "page_id": null
+    },
+    {
+      "level": "info",
+      "code": "frontdoor-domain",
+      "message": "\"Edge\" serves its own domain once the domain's registrar points at the name servers of \"example.com\" and Azure has issued the certificate, which can take an hour",
+      "shape_id": "fd",
+      "page_id": "p1"
+    },
+    {
+      "level": "warning",
+      "code": "public-endpoint",
+      "message": "\"Orders\" also answers on its own public address, because \"API Management\" and \"Edge\" calls it there. Anyone who knows that address can go around \"API Management\" and \"Edge\"",
       "shape_id": "orders",
       "page_id": "p1"
     },
     {
       "level": "warning",
-      "code": "frontdoor-domain",
-      "message": "\"Edge\" also needs a Front Door custom domain for this name before it serves traffic",
-      "shape_id": "fd",
+      "code": "public-endpoint",
+      "message": "\"Hooks\" also answers on its own public address, because \"API Management\" calls it there. Anyone who knows that address can go around \"API Management\"",
+      "shape_id": "hooks",
       "page_id": "p1"
     }
   ]

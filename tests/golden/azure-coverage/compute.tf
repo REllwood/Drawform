@@ -1,5 +1,5 @@
 resource "azurerm_container_registry" "container_registry" {
-  name                = "${substr(replace("${var.name_prefix}containerregistry", "-", ""), 0, 44)}${random_string.suffix.result}"
+  name                = "${substr(replace(var.name_prefix, "-", ""), 0, 21)}containerregistry${random_string.suffix.result}"
   resource_group_name = azurerm_resource_group.platform.name
   location            = var.location
   sku                 = "Basic"
@@ -13,16 +13,17 @@ resource "azurerm_linux_virtual_machine_scale_set" "vm_scale_set" {
   location                        = var.location
   sku                             = "Standard_B2s"
   instances                       = 1
+  upgrade_mode                    = "Manual"
   admin_username                  = "azureuser"
   disable_password_authentication = true
-  secure_boot_enabled             = true
-  vtpm_enabled                    = true
-  upgrade_mode                    = "Manual"
 
   admin_ssh_key {
     username   = "azureuser"
     public_key = var.ssh_public_key
   }
+
+  secure_boot_enabled = true
+  vtpm_enabled        = true
 
   source_image_reference {
     publisher = "Canonical"
@@ -114,13 +115,16 @@ resource "azurerm_monitor_autoscale_setting" "vm_scale_set" {
       }
     }
   }
+
+  tags = local.tags
 }
 
 resource "azurerm_kubernetes_cluster" "aks_2" {
-  name                      = "${var.name_prefix}-aks"
+  name                      = "${var.name_prefix}-aks-2"
   resource_group_name       = azurerm_resource_group.platform.name
   location                  = var.location
-  dns_prefix                = "${var.name_prefix}-aks"
+  dns_prefix                = "${var.name_prefix}-aks-2"
+  node_resource_group       = "${var.name_prefix}-aks-2-nodes"
   oidc_issuer_enabled       = true
   workload_identity_enabled = true
 
@@ -129,6 +133,10 @@ resource "azurerm_kubernetes_cluster" "aks_2" {
     vm_size        = "Standard_D2s_v5"
     node_count     = 2
     vnet_subnet_id = azurerm_subnet.aks.id
+
+    upgrade_settings {
+      max_surge = "10%"
+    }
   }
 
   identity {
@@ -138,6 +146,9 @@ resource "azurerm_kubernetes_cluster" "aks_2" {
   network_profile {
     network_plugin      = "azure"
     network_plugin_mode = "overlay"
+    pod_cidr            = "10.244.0.0/16"
+    service_cidr        = "172.16.0.0/16"
+    dns_service_ip      = "172.16.0.10"
   }
 
   node_provisioning_profile {
@@ -151,6 +162,7 @@ resource "azurerm_container_app_environment" "main" {
   name                       = "${var.name_prefix}-main-env"
   resource_group_name        = azurerm_resource_group.platform.name
   location                   = var.location
+  logs_destination           = "log-analytics"
   log_analytics_workspace_id = azurerm_log_analytics_workspace.main.id
 
   workload_profile {
@@ -171,7 +183,7 @@ resource "azurerm_log_analytics_workspace" "main" {
 }
 
 resource "azurerm_container_app" "orders" {
-  name                         = trimsuffix(substr("${var.name_prefix}-orders", 0, 32), "-")
+  name                         = "${var.name_prefix}-orders"
   container_app_environment_id = azurerm_container_app_environment.main.id
   resource_group_name          = azurerm_resource_group.platform.name
   revision_mode                = "Single"
@@ -199,6 +211,11 @@ resource "azurerm_container_app" "orders" {
       env {
         name  = "REDIS_CACHE_HOST"
         value = azurerm_managed_redis.redis_cache.hostname
+      }
+
+      env {
+        name  = "REDIS_CACHE_PORT"
+        value = "10000"
       }
 
       env {
@@ -231,9 +248,23 @@ resource "azurerm_container_app" "orders" {
   tags = local.tags
 }
 
+resource "azurerm_storage_account" "hooks_host" {
+  name                            = "${substr(replace(var.name_prefix, "-", ""), 0, 8)}hooksfn${random_string.suffix.result}"
+  resource_group_name             = azurerm_resource_group.platform.name
+  location                        = var.location
+  account_tier                    = "Standard"
+  account_replication_type        = "LRS"
+  min_tls_version                 = "TLS1_2"
+  https_traffic_only_enabled      = true
+  allow_nested_items_to_be_public = false
+  shared_access_key_enabled       = true
+  default_to_oauth_authentication = true
+  tags                            = local.tags
+}
+
 resource "azurerm_storage_container" "hooks_deployments" {
   name                  = "deployments"
-  storage_account_id    = azurerm_storage_account.hooks_fn.id
+  storage_account_id    = azurerm_storage_account.hooks_host.id
   container_access_type = "private"
 }
 
@@ -247,25 +278,20 @@ resource "azurerm_service_plan" "hooks" {
 }
 
 resource "azurerm_function_app_flex_consumption" "hooks" {
-  name                        = "${trimsuffix(substr("${var.name_prefix}-hooks", 0, 53), "-")}-${random_string.suffix.result}"
+  name                        = "${var.name_prefix}-hooks-${random_string.suffix.result}"
   resource_group_name         = azurerm_resource_group.platform.name
   location                    = var.location
   service_plan_id             = azurerm_service_plan.hooks.id
   storage_container_type      = "blobContainer"
-  storage_container_endpoint  = "${azurerm_storage_account.hooks_fn.primary_blob_endpoint}${azurerm_storage_container.hooks_deployments.name}"
-  storage_authentication_type = "SystemAssignedIdentity"
+  storage_container_endpoint  = "${azurerm_storage_account.hooks_host.primary_blob_endpoint}${azurerm_storage_container.hooks_deployments.name}"
+  storage_authentication_type = "StorageAccountConnectionString"
+  storage_access_key          = azurerm_storage_account.hooks_host.primary_access_key
   runtime_name                = "python"
   runtime_version             = "3.12"
   maximum_instance_count      = 40
   instance_memory_in_mb       = 2048
-  app_settings = {
-    ServiceBusConnection__fullyQualifiedNamespace = "${azurerm_servicebus_namespace.main.name}.servicebus.windows.net"
-    SERVICE_BUS_TOPIC_TOPIC                       = azurerm_servicebus_topic.service_bus_topic.name
-    SERVICE_BUS_TOPIC_SUBSCRIPTION                = azurerm_servicebus_subscription.service_bus_topic_hooks.name
-    BlobTrigger__blobServiceUri                   = azurerm_storage_account.inbox.primary_blob_endpoint
-    INBOX_CONTAINER                               = azurerm_storage_container.inbox.name
-  }
-  virtual_network_subnet_id = azurerm_subnet.functions.id
+  https_only                  = true
+  virtual_network_subnet_id   = azurerm_subnet.functions.id
 
   site_config {}
 
@@ -274,4 +300,9 @@ resource "azurerm_function_app_flex_consumption" "hooks" {
   }
 
   tags = local.tags
+  app_settings = {
+    ServiceBusConnection__fullyQualifiedNamespace = "${azurerm_servicebus_namespace.main.name}.servicebus.windows.net"
+    SERVICE_BUS_TOPIC_TOPIC                       = azurerm_servicebus_topic.service_bus_topic.name
+    SERVICE_BUS_TOPIC_SUBSCRIPTION                = azurerm_servicebus_subscription.service_bus_topic_hooks.name
+  }
 }

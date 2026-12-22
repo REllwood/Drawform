@@ -83,7 +83,7 @@ resource "aws_rds_cluster" "ledger" {
 
 resource "aws_rds_cluster_instance" "ledger" {
   count              = 2
-  identifier         = "${var.name_prefix}-ledger-${count.index}"
+  identifier         = "${aws_rds_cluster.ledger.cluster_identifier}-${count.index}"
   cluster_identifier = aws_rds_cluster.ledger.id
   instance_class     = "db.t4g.medium"
   engine             = aws_rds_cluster.ledger.engine

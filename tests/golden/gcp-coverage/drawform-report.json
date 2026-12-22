@@ -5,12 +5,12 @@
     "gcp"
   ],
   "summary": {
-    "infos": 10,
+    "infos": 17,
     "lines_applied": 21,
     "shapes_actor": 1,
     "shapes_resource": 22,
     "shapes_scope": 1,
-    "warnings": 1
+    "warnings": 2
   },
   "shapes": [
     {
@@ -95,7 +95,7 @@
         "google_compute_instance_template.web_mig",
         "google_compute_region_instance_group_manager.web_mig",
         "google_compute_region_autoscaler.web_mig",
-        "google_project_iam_member.web_mig_datastore_viewer"
+        "google_project_iam_member.web_mig_profiles_datastore_viewer"
       ]
     },
     {
@@ -117,7 +117,7 @@
         "google_compute_instance_template.web_mig",
         "google_compute_region_instance_group_manager.web_mig",
         "google_compute_region_autoscaler.web_mig",
-        "google_project_iam_member.web_mig_datastore_viewer"
+        "google_project_iam_member.web_mig_profiles_datastore_viewer"
       ]
     },
     {
@@ -153,13 +153,12 @@
       ],
       "addresses": [
         "google_service_account.platform_workload",
-        "google_container_cluster.platform",
         "google_service_account.platform_nodes",
-        "google_container_node_pool.platform",
+        "google_container_cluster.platform",
         "google_project_iam_member.platform_nodes_logging_logwriter",
         "google_project_iam_member.platform_nodes_monitoring_metricwriter",
-        "google_project_iam_member.platform_nodes_artifactregistry_reader",
-        "google_project_iam_member.platform_datastore_user"
+        "google_container_node_pool.platform",
+        "google_project_iam_member.platform_profiles_datastore_user"
       ]
     },
     {
@@ -199,7 +198,7 @@
         "google_service_account.hooks",
         "google_cloudfunctions2_function.hooks",
         "google_storage_bucket_object.hooks",
-        "google_cloud_run_v2_service_iam_member.hooks_public"
+        "google_compute_region_network_endpoint_group.hooks"
       ]
     },
     {
@@ -287,8 +286,7 @@
       ],
       "addresses": [
         "google_service_account.partner_svc",
-        "google_cloud_run_v2_service.partner_svc",
-        "google_cloud_run_v2_service_iam_member.partner_svc_public"
+        "google_cloud_run_v2_service.partner_svc"
       ]
     },
     {
@@ -337,7 +335,6 @@
         "the rest of the diagram is gcp"
       ],
       "addresses": [
-        "google_pubsub_topic.work_queue",
         "google_pubsub_subscription.work_queue"
       ]
     },
@@ -463,7 +460,7 @@
       "verb": "ingress",
       "direction": "as drawn",
       "effects": [
-        "firewall open to the internet on port 22"
+        "public IP, and the firewall is open to the internet on port 22"
       ],
       "evidence": [
         "\"Users\" ingress \"Bastion\" (as drawn)"
@@ -491,7 +488,7 @@
       "verb": "routes",
       "direction": "as drawn",
       "effects": [
-        "load balancer backend google_compute_backend_service.web_lb_web_mig"
+        "backend service of \"Web LB\""
       ],
       "evidence": [
         "\"Web LB\" routes \"Web MIG\" (as drawn)"
@@ -505,7 +502,7 @@
       "verb": "routes",
       "direction": "as drawn",
       "effects": [
-        "load balancer backend google_compute_backend_service.web_lb_hooks"
+        "backend service of \"Web LB\""
       ],
       "evidence": [
         "\"Web LB\" routes \"Hooks\" (as drawn)"
@@ -519,7 +516,7 @@
       "verb": "routes",
       "direction": "as drawn",
       "effects": [
-        "load balancer backend google_compute_backend_bucket.web_lb_static"
+        "backend bucket of \"Web LB\""
       ],
       "evidence": [
         "\"Web LB\" routes \"Static\" (as drawn)"
@@ -533,7 +530,7 @@
       "verb": "routes",
       "direction": "as drawn",
       "effects": [
-        "API path /v1"
+        "API path /v1, /v1/{rest=**}"
       ],
       "evidence": [
         "\"Partner API Gateway\" routes \"Partner svc\" (as drawn)"
@@ -547,7 +544,7 @@
       "verb": "routes",
       "direction": "as drawn",
       "effects": [
-        "API path /hooks"
+        "API path /hooks, /hooks/{rest=**}"
       ],
       "evidence": [
         "\"Partner API Gateway\" routes \"Hooks\" (as drawn)"
@@ -575,7 +572,7 @@
       "verb": "subscribes",
       "direction": "as drawn",
       "effects": [
-        "Work queue subscription reads from Events"
+        "Work queue reads from Events"
       ],
       "evidence": [
         "\"Events\" subscribes \"Work queue\" (as drawn)"
@@ -739,8 +736,15 @@
   "findings": [
     {
       "level": "info",
+      "code": "chosen-cidr",
+      "message": "Address ranges were chosen for \"apps\", in the order they are drawn. Write the ranges into the diagram before you deploy, because a range that changes later replaces the subnet and everything in it",
+      "shape_id": null,
+      "page_id": null
+    },
+    {
+      "level": "info",
       "code": "firewall-tag",
-      "message": "\"Web firewall\" becomes the network tag \"web-firewall\" on the instances inside it",
+      "message": "\"Web firewall\" becomes the network tag \"web-firewall\" on the instances inside it, for firewall rules you add. The rules for drawn connectors target each instance by its own tag",
       "shape_id": "fw",
       "page_id": "p1"
     },
@@ -754,8 +758,29 @@
     {
       "level": "info",
       "code": "queue-as-pubsub",
-      "message": "\"Work queue\" becomes a Pub/Sub topic with a pull subscription, the Google Cloud equivalent of a queue",
+      "message": "\"Work queue\" becomes a Pub/Sub pull subscription, the Google Cloud equivalent of a queue",
       "shape_id": "work",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "placeholder-image",
+      "message": "\"Bastion\" starts plain Debian 12 with nothing listening. Set shape data image=... or install your software",
+      "shape_id": "bastion",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "placeholder-image",
+      "message": "\"Web MIG\" starts plain Debian 12 with nothing listening. Set shape data image=... or install your software",
+      "shape_id": "mig",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "nodes-per-zone",
+      "message": "\"Platform\" is a regional cluster, so its pool has 1 node(s) in each zone of the region",
+      "shape_id": "gke",
       "page_id": "p1"
     },
     {
@@ -767,15 +792,15 @@
     },
     {
       "level": "info",
-      "code": "placeholder-image",
-      "message": "\"Partner svc\" runs Google's sample \"hello\" image. Set shape data image=... to deploy your own",
-      "shape_id": "partner",
+      "code": "public-endpoint",
+      "message": "\"Platform\": the Kubernetes API is reachable from the internet and protected by IAM. Limit it with tf.master_authorized_networks_config",
+      "shape_id": "gke",
       "page_id": "p1"
     },
     {
       "level": "info",
-      "code": "public-invoker",
-      "message": "\"Partner svc\" allows unauthenticated calls because users or a load balancer reach it. Organisation policies may block allUsers",
+      "code": "placeholder-image",
+      "message": "\"Partner svc\" runs Google's sample \"hello\" image. Set shape data image=... to deploy your own",
       "shape_id": "partner",
       "page_id": "p1"
     },
@@ -796,7 +821,7 @@
     {
       "level": "warning",
       "code": "public-bucket",
-      "message": "\"Static\" is served by a load balancer or CDN, so its objects become publicly readable",
+      "message": "\"Static\" is served by a load balancer or CDN, so anyone who knows the name of an object can read it",
       "shape_id": "static",
       "page_id": "p1"
     },
@@ -810,9 +835,37 @@
     {
       "level": "info",
       "code": "api-spec",
-      "message": "\"Partner API Gateway\" gets an OpenAPI 2.0 spec with GET and POST on each path. Edit local.partner_api_gateway_openapi to match your API",
+      "message": "\"Partner API Gateway\" gets an OpenAPI 2.0 spec that forwards the common HTTP methods. Edit local.partner_api_gateway_routes and local.partner_api_gateway_openapi to match your API",
       "shape_id": "api",
       "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "public-invoker",
+      "message": "\"Hooks\" allows unauthenticated calls because users or a load balancer reach it. Organisation policies may block allUsers",
+      "shape_id": "hooks",
+      "page_id": "p1"
+    },
+    {
+      "level": "warning",
+      "code": "no-egress",
+      "message": "\"Web MIG\" has no public IP and its network has no Cloud NAT, so it can reach Google APIs but not the internet. Draw a NAT gateway if it needs to",
+      "shape_id": "mig",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "project-setup",
+      "message": "Before the first apply, enable two APIs that Terraform itself needs: gcloud services enable cloudresourcemanager.googleapis.com serviceusage.googleapis.com",
+      "shape_id": null,
+      "page_id": null
+    },
+    {
+      "level": "info",
+      "code": "eventarc-setup",
+      "message": "The first event trigger in a project can fail while Google creates its Eventarc account. Run terraform apply again after a few minutes",
+      "shape_id": null,
+      "page_id": null
     }
   ]
 }

@@ -4,7 +4,7 @@ resource "azurerm_public_ip" "app_gateway" {
   location            = var.location
   allocation_method   = "Static"
   sku                 = "Standard"
-  domain_name_label   = "${var.name_prefix}-app-gateway"
+  domain_name_label   = "${var.name_prefix}-app-gateway-${random_string.suffix.result}"
   tags                = local.tags
 }
 
@@ -16,7 +16,7 @@ resource "azurerm_cdn_frontdoor_profile" "front_door" {
 }
 
 resource "azurerm_cdn_frontdoor_endpoint" "front_door" {
-  name                     = "${trimsuffix(substr("${var.name_prefix}-front-door", 0, 39), "-")}-${random_string.suffix.result}"
+  name                     = "${var.name_prefix}-front-door-${random_string.suffix.result}"
   cdn_frontdoor_profile_id = azurerm_cdn_frontdoor_profile.front_door.id
   tags                     = local.tags
 }
@@ -33,27 +33,43 @@ resource "azurerm_dns_cname_record" "claims_example_org_front_door" {
   resource_group_name = azurerm_dns_zone.claims_example_org.resource_group_name
   ttl                 = 300
   record              = azurerm_cdn_frontdoor_endpoint.front_door.host_name
+  depends_on          = [azurerm_cdn_frontdoor_route.front_door_app_gateway]
+}
+
+resource "azurerm_cdn_frontdoor_custom_domain" "claims_example_org_front_door" {
+  name                     = "claims-example-org-front-door"
+  cdn_frontdoor_profile_id = azurerm_cdn_frontdoor_profile.front_door.id
+  dns_zone_id              = azurerm_dns_zone.claims_example_org.id
+  host_name                = "www.claims.example.org"
+
+  tls {
+    certificate_type = "ManagedCertificate"
+  }
+}
+
+resource "azurerm_dns_txt_record" "claims_example_org_front_door" {
+  name                = "_dnsauth.www"
+  zone_name           = azurerm_dns_zone.claims_example_org.name
+  resource_group_name = azurerm_dns_zone.claims_example_org.resource_group_name
+  ttl                 = 3600
+
+  record {
+    value = azurerm_cdn_frontdoor_custom_domain.claims_example_org_front_door.validation_token
+  }
 }
 
 resource "azurerm_cdn_frontdoor_origin_group" "front_door_app_gateway" {
-  name                     = "app-gateway"
+  name                     = "front-door-app-gateway"
   cdn_frontdoor_profile_id = azurerm_cdn_frontdoor_profile.front_door.id
 
   load_balancing {
     sample_size                 = 4
     successful_samples_required = 3
   }
-
-  health_probe {
-    interval_in_seconds = 100
-    path                = "/"
-    protocol            = "Https"
-    request_type        = "HEAD"
-  }
 }
 
 resource "azurerm_cdn_frontdoor_origin" "front_door_app_gateway" {
-  name                           = "app-gateway"
+  name                           = "front-door-app-gateway"
   cdn_frontdoor_origin_group_id  = azurerm_cdn_frontdoor_origin_group.front_door_app_gateway.id
   enabled                        = true
   host_name                      = azurerm_public_ip.app_gateway.fqdn
@@ -66,15 +82,16 @@ resource "azurerm_cdn_frontdoor_origin" "front_door_app_gateway" {
 }
 
 resource "azurerm_cdn_frontdoor_route" "front_door_app_gateway" {
-  name                          = "app-gateway"
-  cdn_frontdoor_endpoint_id     = azurerm_cdn_frontdoor_endpoint.front_door.id
-  cdn_frontdoor_origin_group_id = azurerm_cdn_frontdoor_origin_group.front_door_app_gateway.id
-  cdn_frontdoor_origin_ids      = [azurerm_cdn_frontdoor_origin.front_door_app_gateway.id]
-  patterns_to_match             = ["/*"]
-  supported_protocols           = ["Http", "Https"]
-  forwarding_protocol           = "HttpsOnly"
-  https_redirect_enabled        = true
-  link_to_default_domain        = true
+  name                            = "front-door-app-gateway"
+  cdn_frontdoor_endpoint_id       = azurerm_cdn_frontdoor_endpoint.front_door.id
+  cdn_frontdoor_origin_group_id   = azurerm_cdn_frontdoor_origin_group.front_door_app_gateway.id
+  cdn_frontdoor_origin_ids        = [azurerm_cdn_frontdoor_origin.front_door_app_gateway.id]
+  patterns_to_match               = ["/*"]
+  supported_protocols             = ["Http", "Https"]
+  forwarding_protocol             = "HttpOnly"
+  https_redirect_enabled          = true
+  link_to_default_domain          = true
+  cdn_frontdoor_custom_domain_ids = [azurerm_cdn_frontdoor_custom_domain.claims_example_org_front_door.id]
 }
 
 resource "azurerm_application_gateway" "app_gateway" {
@@ -94,7 +111,7 @@ resource "azurerm_application_gateway" "app_gateway" {
 
   gateway_ip_configuration {
     name      = "gateway"
-    subnet_id = azurerm_subnet.app_gateway_subnet.id
+    subnet_id = azurerm_subnet.claims_vnet_10_20_0_0_16_gateway.id
   }
 
   frontend_port {
@@ -123,8 +140,8 @@ resource "azurerm_application_gateway" "app_gateway" {
     port                                = 443
     protocol                            = "Https"
     request_timeout                     = 30
-    probe_name                          = "claims-api"
     pick_host_name_from_backend_address = true
+    probe_name                          = "claims-api"
   }
 
   probe {
@@ -182,7 +199,7 @@ resource "azurerm_application_gateway" "app_gateway" {
     default_backend_http_settings_name = "document-converter"
 
     path_rule {
-      name                       = "claims-api"
+      name                       = "claims-api-1"
       paths                      = ["/api/*"]
       backend_address_pool_name  = "claims-api"
       backend_http_settings_name = "claims-api"
@@ -190,4 +207,7 @@ resource "azurerm_application_gateway" "app_gateway" {
   }
 
   tags = local.tags
+  depends_on = [
+    azurerm_subnet_network_security_group_association.claims_vnet_10_20_0_0_16_gateway,
+  ]
 }

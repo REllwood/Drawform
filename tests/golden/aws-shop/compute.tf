@@ -51,7 +51,7 @@ resource "aws_autoscaling_group" "web_tier" {
   max_size            = 4
   desired_capacity    = 2
   vpc_zone_identifier = [aws_subnet.app_subnet_a.id, aws_subnet.app_subnet_b.id]
-  health_check_type   = "ELB"
+  health_check_type   = "EC2"
 
   launch_template {
     id      = aws_launch_template.web_tier.id

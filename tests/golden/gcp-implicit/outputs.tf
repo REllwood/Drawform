@@ -8,6 +8,11 @@ output "sessions_host" {
   value       = google_redis_instance.sessions.host
 }
 
+output "sessions_ca_certificate" {
+  description = "CA certificate that clients of Sessions must trust."
+  value       = join("\n", google_redis_instance.sessions.server_ca_certs[*].cert)
+}
+
 output "legacy_app_internal_ip" {
   description = "Internal IP of Legacy app."
   value       = google_compute_instance.legacy_app.network_interface[0].network_ip

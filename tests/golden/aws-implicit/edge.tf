@@ -1,5 +1,5 @@
 resource "aws_lb" "web_alb" {
-  name                       = trimsuffix(substr("${var.name_prefix}-web-alb", 0, 32), "-")
+  name                       = "${var.name_prefix}-web-alb"
   load_balancer_type         = "application"
   internal                   = false
   security_groups            = [aws_security_group.web_alb.id]
@@ -8,7 +8,7 @@ resource "aws_lb" "web_alb" {
 }
 
 resource "aws_lb_target_group" "web_alb_web_server" {
-  name        = trimsuffix(substr("${var.name_prefix}-web-alb-web-server", 0, 32), "-")
+  name        = "${local.short_prefix}-web-alb-web-server"
   target_type = "instance"
   port        = 80
   protocol    = "HTTP"

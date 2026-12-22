@@ -5,7 +5,7 @@
     "gcp"
   ],
   "summary": {
-    "infos": 4,
+    "infos": 9,
     "lines_applied": 15,
     "shapes_actor": 1,
     "shapes_resource": 17,
@@ -92,10 +92,10 @@
       "addresses": [
         "google_service_account.orders_api",
         "google_cloud_run_v2_service.orders_api",
-        "google_cloud_run_v2_service_iam_member.orders_api_public",
         "google_project_iam_member.orders_api_cloudsql_client",
         "google_project_iam_member.orders_api_cloudsql_instanceuser",
-        "google_project_iam_member.orders_api_datastore_user"
+        "google_project_iam_member.orders_api_sessions_datastore_user",
+        "google_compute_region_network_endpoint_group.orders_api"
       ]
     },
     {
@@ -409,7 +409,7 @@
       "verb": "routes",
       "direction": "as drawn",
       "effects": [
-        "load balancer backend google_compute_backend_service.public_lb_orders_api"
+        "backend service of \"Public LB\""
       ],
       "evidence": [
         "\"Public LB\" routes \"Orders API\" (as drawn)"
@@ -423,7 +423,7 @@
       "verb": "origin",
       "direction": "as drawn",
       "effects": [
-        "Cloud CDN backend bucket"
+        "backend bucket of \"Static CDN\""
       ],
       "evidence": [
         "\"Static CDN\" origin \"Web assets\" (as drawn)"
@@ -451,7 +451,7 @@
       "verb": "connects",
       "direction": "as drawn",
       "effects": [
-        "reaches Memorystore over the VPC"
+        "reaches Memorystore over the VPC network"
       ],
       "evidence": [
         "\"Orders API\" connects \"Cache\" (as drawn)"
@@ -535,7 +535,7 @@
       "verb": "pulls",
       "direction": "arrow points from the resource to its user",
       "effects": [
-        "Artifact Registry reader"
+        "no grant needed: Cloud Run reads every registry in its own project"
       ],
       "evidence": [
         "\"Orders API\" pulls \"Images\" (arrow points from the resource to its user)"
@@ -573,9 +573,16 @@
   "findings": [
     {
       "level": "info",
-      "code": "public-invoker",
-      "message": "\"Orders API\" allows unauthenticated calls because users or a load balancer reach it. Organisation policies may block allUsers",
-      "shape_id": "api",
+      "code": "redis-tls",
+      "message": "\"Cache\" accepts only TLS, on port 6378. Clients need its CA certificate, which is an output",
+      "shape_id": "cache",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "placeholder-image",
+      "message": "\"Batch worker\" starts plain Debian 12 with nothing listening. Set shape data image=... or install your software",
+      "shape_id": "worker",
       "page_id": "p1"
     },
     {
@@ -586,10 +593,10 @@
       "page_id": "p1"
     },
     {
-      "level": "warning",
-      "code": "public-bucket",
-      "message": "\"Web assets\" is served by a load balancer or CDN, so its objects become publicly readable",
-      "shape_id": "web",
+      "level": "info",
+      "code": "sql-grants",
+      "message": "\"Orders DB\": its IAM database users start without privileges. Sign in as an administrator once and GRANT them access to their tables",
+      "shape_id": "db",
       "page_id": "p1"
     },
     {
@@ -600,11 +607,39 @@
       "page_id": "p1"
     },
     {
+      "level": "warning",
+      "code": "public-bucket",
+      "message": "\"Web assets\" is served by a load balancer or CDN, so anyone who knows the name of an object can read it",
+      "shape_id": "web",
+      "page_id": "p1"
+    },
+    {
       "level": "info",
       "code": "http-only",
       "message": "\"Static CDN\" listens on HTTP port 80. Add a managed certificate and HTTPS proxy for production",
       "shape_id": "cdn",
       "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "public-invoker",
+      "message": "\"Orders API\" allows unauthenticated calls because users or a load balancer reach it. Organisation policies may block allUsers",
+      "shape_id": "api",
+      "page_id": "p1"
+    },
+    {
+      "level": "info",
+      "code": "project-setup",
+      "message": "Before the first apply, enable two APIs that Terraform itself needs: gcloud services enable cloudresourcemanager.googleapis.com serviceusage.googleapis.com",
+      "shape_id": null,
+      "page_id": null
+    },
+    {
+      "level": "info",
+      "code": "eventarc-setup",
+      "message": "The first event trigger in a project can fail while Google creates its Eventarc account. Run terraform apply again after a few minutes",
+      "shape_id": null,
+      "page_id": null
     }
   ]
 }

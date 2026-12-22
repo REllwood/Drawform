@@ -19,8 +19,9 @@ resource "google_sql_database_instance" "accounts" {
     }
 
     ip_configuration {
-      ipv4_enabled = true
-      ssl_mode     = "ENCRYPTED_ONLY"
+      ipv4_enabled    = false
+      private_network = google_compute_network.main.id
+      ssl_mode        = "ENCRYPTED_ONLY"
     }
 
     database_flags {
@@ -29,7 +30,10 @@ resource "google_sql_database_instance" "accounts" {
     }
   }
 
-  depends_on = [google_project_service.sqladmin]
+  depends_on = [
+    google_project_service.sqladmin,
+    google_service_networking_connection.main,
+  ]
 }
 
 resource "google_sql_database" "accounts" {
@@ -50,13 +54,13 @@ resource "google_redis_instance" "sessions" {
 }
 
 resource "google_sql_user" "accounts_accounts_api" {
-  name     = split("@", google_service_account.accounts_api.email)[0]
+  name     = google_service_account.accounts_api.email
   instance = google_sql_database_instance.accounts.name
   type     = "CLOUD_IAM_SERVICE_ACCOUNT"
 }
 
 resource "google_sql_user" "accounts_legacy_app" {
-  name     = split("@", google_service_account.legacy_app.email)[0]
+  name     = google_service_account.legacy_app.email
   instance = google_sql_database_instance.accounts.name
   type     = "CLOUD_IAM_SERVICE_ACCOUNT"
 }

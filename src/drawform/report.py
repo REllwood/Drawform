@@ -52,6 +52,14 @@ class RelationDecision:
     evidence: list[str] = field(default_factory=list)
 
 
+class ConversionError(RuntimeError):
+    """The diagram could not be converted. The report says why."""
+
+    def __init__(self, message: str, report: "Report") -> None:
+        super().__init__(message)
+        self.report = report
+
+
 @dataclass
 class Report:
     title: str = ""

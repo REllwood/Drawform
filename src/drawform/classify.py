@@ -23,6 +23,7 @@ from .model import Shape
 
 CLASS_CLOUD = 0.95
 CLASS_GENERIC = 0.7
+CLASS_PICTOGRAM = 0.5
 LABEL_CLOUD_BASE, LABEL_CLOUD_SPAN = 0.55, 0.25
 LABEL_GENERIC_BASE, LABEL_GENERIC_SPAN = 0.5, 0.3
 AGREEMENT_BONUS = 0.03
@@ -36,10 +37,14 @@ _GEOMETRY_WORDS = {"block", "shape", "default", "square", "rect", "rectangle", "
 class Classification:
     kind: Optional[str] = None
     cloud: Optional[str] = None
+    cloud_from: str = ""
+    """What named the cloud: "data", "icon" or "label"."""
     variant: Optional[str] = None
     confidence: float = 0.0
     evidence: list[str] = field(default_factory=list)
     props: dict[str, str] = field(default_factory=dict)
+    given: set[str] = field(default_factory=set)
+    """Options that came from shape data."""
     passthrough: dict[str, str] = field(default_factory=dict)
     unknown_keys: list[str] = field(default_factory=list)
     skip: bool = False
@@ -116,51 +121,70 @@ def _label_candidates(text: str) -> tuple[list[_Candidate], Optional[str]]:
     return candidates, unsupported
 
 
-def _class_candidates(shape: Shape) -> tuple[list[_Candidate], Optional[str], set[str]]:
-    words = catalog.tokens(shape.shape_class, camel=True)
-    lib_words = catalog.tokens(shape.library, camel=True)
-    clouds = catalog.cloud_words(words + lib_words)
-    candidates: list[_Candidate] = []
-    unsupported: Optional[str] = None
+def _icon(shape: Shape, words: list[str], cloud: str) -> tuple[list[_Candidate], Optional[str]]:
+    """Read an icon from one cloud's own library.
+
+    The match must explain the whole name. If a word is left over, the icon is
+    a different service that merely contains a known word, such as "RDS Proxy",
+    and it is returned as unsupported.
+    """
+    source = f'shape "{shape.shape_class}"' + (f' from library "{shape.library}"' if shape.library else "")
+    matches = [(p, i) for p, i in catalog.match_phrases(words, cloud) if not (p.kind == "scope.cloud" and len(p.words) < 2)]
+    # "instance" and "server" name a virtual machine only when nothing else does.
+    if len({p.kind for p, _ in matches}) > 1:
+        matches = [(p, i) for p, i in matches if not (p.kind == "compute.vm" and p.cloud is None)]
+    # A gateway's name starts with the network it belongs to.
+    if any(p.kind in ("network.nat_gateway", "network.internet_gateway") for p, _ in matches):
+        matches = [(p, i) for p, i in matches if p.kind != "network.vpc"]
+    explained = {j for p, i in matches for j in range(i, i + len(p.words))}
+    kinds = {p.kind for p, _ in matches}
+    engines = {w for _, needle in catalog.ENGINES for w in needle}
+    vpc_prefix = "network.nat_gateway" in kinds or "network.internet_gateway" in kinds
+    left = [
+        w for j, w in enumerate(words)
+        if j not in explained and not w.isdigit() and w not in catalog.CLOUD_WORDS and w not in catalog.ICON_NOISE
+        and not ("database.sql" in kinds and (w in engines or w == "database"))
+        and not ("compute.vm" in kinds and re.fullmatch(r"[a-z]{1,3}\d[a-z0-9]*", w))
+        and not (vpc_prefix and w == "vpc")
+    ]
+    if left or len(kinds) != 1:
+        return [], " ".join(w for w in words if not w.isdigit() and w not in ("arch", "res", "icon"))
+    drawn_small = "48" in words and {"light", "dark"} & set(words)
+    weak = drawn_small and set(words) & catalog.PICTOGRAMS
+    return [
+        _Candidate(p.kind, cloud, p.variant, CLASS_PICTOGRAM if weak else CLASS_CLOUD, "class", f'{source} is "{p.text}"', len(p.words), i)
+        for p, i in matches
+    ], None
+
+
+def _class_candidates(shape: Shape, words: list[str]) -> tuple[list[_Candidate], Optional[str], set[str]]:
+    clouds = catalog.cloud_words(words + catalog.tokens(shape.library, camel=True))
     if not words:
+        return [], None, clouds
+    if len(clouds) == 1:
+        candidates, unsupported = _icon(shape, words, next(iter(clouds)))
         return candidates, unsupported, clouds
-    geometric = bool(set(words) & _GEOMETRY_WORDS) and not clouds
-    matches = catalog.match_phrases(words)
-    other_kinds = {p.kind for p, _ in matches if p.kind != "scope.cloud"}
-    for phrase, pos in matches:
-        # A cloud word inside an icon name ("AWS" in "ArchAWSLambdaAWS2024")
-        # is a cloud hint, not a cloud boundary shape. Only a phrase such as
-        # "AWS Cloud" or "Google Cloud" makes the shape a cloud boundary.
-        if phrase.kind == "scope.cloud" and (other_kinds or len(phrase.words) < 2):
-            continue
-        cloud = phrase.cloud
-        if cloud is None and len(clouds) == 1:
-            cloud = next(iter(clouds))
-        specific = phrase.cloud is not None or (bool(clouds) and not geometric)
-        score = CLASS_CLOUD if specific else CLASS_GENERIC
-        if geometric:
-            score = min(score, 0.6)
-        candidates.append(
-            _Candidate(
-                phrase.kind,
-                cloud,
-                phrase.variant,
-                score,
-                "class",
-                f'shape "{shape.shape_class}"'
-                + (f' from library "{shape.library}"' if shape.library else "")
-                + f' is "{phrase.text}"',
-                len(phrase.words),
-                pos,
-            )
+    # A shape from a general library. Its name says little about the cloud.
+    geometric = bool(set(words) & _GEOMETRY_WORDS)
+    candidates = [
+        _Candidate(
+            p.kind, p.cloud, p.variant, 0.6 if geometric else CLASS_CLOUD if p.cloud else CLASS_GENERIC,
+            "class", f'shape "{shape.shape_class}" is "{p.text}"', len(p.words), i,
         )
+        for p, i in catalog.match_phrases(words)
+    ]
     bad = catalog.match_unsupported(words)
-    if bad is not None:
-        bad_len = len(catalog.tokens(bad[1]))
-        longest = max((c.length for c in candidates), default=0)
-        if bad_len >= longest:
-            unsupported = bad[1]
-    return candidates, unsupported, clouds
+    if bad is not None and len(catalog.tokens(bad[1])) >= max((c.length for c in candidates), default=0):
+        return [], bad[1], clouds
+    return candidates, None, clouds
+
+
+def _grouping(words: list[str], candidates: list[_Candidate]) -> Optional[str]:
+    """The name of a shape that only groups others, unless a service name covers more of it."""
+    ignored = catalog.match_ignored(words)
+    if ignored is None or len(catalog.tokens(ignored)) <= max((c.length for c in candidates), default=0):
+        return None
+    return ignored
 
 
 def _pick(candidates: list[_Candidate]) -> Optional[_Candidate]:
@@ -180,6 +204,16 @@ def classify(shape: Shape) -> Classification:
     result = Classification(props={}, passthrough=passthrough, unknown_keys=unknown)
     hints = catalog.label_hints(shape.text)
     region_cloud = hints.pop("region_cloud", None)
+    for key in list(props):
+        if not props[key]:
+            del props[key]
+            continue
+        checked = catalog.check_value(key, props[key])
+        if checked is None:
+            result.errors.append(f'shape data {key} "{props.pop(key)}" is not a usable value')
+        else:
+            props[key] = checked
+    result.given = set(props)
     result.props = {**hints, **props}
     used = sorted(k for k in shape.data if k not in unknown)
     if used:
@@ -230,18 +264,17 @@ def classify(shape: Shape) -> Classification:
 
     # 2. Icon class and library. 3. Label text.
     class_words = catalog.tokens(shape.shape_class, camel=True)
-    ignored = catalog.match_ignored(class_words)
-    if ignored is not None:
-        longest = max((len(p.words) for p, _ in catalog.match_phrases(class_words)), default=0)
-        if len(catalog.tokens(ignored)) > longest:
-            result.evidence.append(f'shape "{shape.shape_class}" is a {ignored} group, which creates nothing')
-            return result
+    class_cands, class_unsupported, class_clouds = _class_candidates(shape, class_words)
+    label_cands, label_unsupported = _label_candidates(shape.text)
+    if grouping := _grouping(class_words, class_cands) or (None if class_cands else _grouping(catalog.tokens(shape.text), label_cands)):
+        result.evidence.append(f'"{grouping}" only groups or decorates, so it creates nothing')
+        return result
     if "public" in class_words and "public" not in props:
         result.props.setdefault("public", "true")
     elif "private" in class_words and "public" not in props:
         result.props.setdefault("public", "false")
-    class_cands, class_unsupported, class_clouds = _class_candidates(shape)
-    label_cands, label_unsupported = _label_candidates(shape.text)
+    if engine := catalog.engine_in(class_words):
+        result.props.setdefault("engine", engine)
 
     best_class = _pick(class_cands)
     best_label = _pick(label_cands)
@@ -286,14 +319,11 @@ def classify(shape: Shape) -> Classification:
     result.kind = chosen.kind
     result.variant = props.get("variant") or chosen.variant
     result.confidence = chosen.score
-    cloud = explicit_cloud or chosen.cloud
-    if cloud is None and len(class_clouds) == 1:
-        cloud = next(iter(class_clouds))
-        result.evidence.append(f"icon library is {cloud}")
-    if cloud is None and region_cloud and chosen.kind != "actor.user":
-        cloud = region_cloud
+    result.cloud = explicit_cloud or chosen.cloud
+    result.cloud_from = "data" if explicit_cloud else ("icon" if chosen.source == "class" else "label") if chosen.cloud else ""
+    if result.cloud is None and region_cloud and chosen.kind != "actor.user":
+        result.cloud, result.cloud_from = region_cloud, "label"
         result.evidence.append(f"label has a {region_cloud} region code")
     if explicit_cloud:
         result.evidence.append(f"shape data cloud={props['cloud']}")
-    result.cloud = cloud
     return result

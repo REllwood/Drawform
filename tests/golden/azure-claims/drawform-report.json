@@ -5,12 +5,12 @@
     "azure"
   ],
   "summary": {
-    "infos": 5,
+    "infos": 7,
     "lines_applied": 13,
     "shapes_actor": 1,
     "shapes_resource": 17,
     "shapes_scope": 1,
-    "warnings": 1
+    "warnings": 3
   },
   "shapes": [
     {
@@ -197,6 +197,8 @@
         "shape \"FunctionAppsAzure2024\" is \"function apps\""
       ],
       "addresses": [
+        "azurerm_storage_account.claim_processor_host",
+        "azurerm_storage_container.claim_processor_deployments",
         "azurerm_service_plan.claim_processor",
         "azurerm_function_app_flex_consumption.claim_processor"
       ]
@@ -344,7 +346,7 @@
       "verb": "ingress",
       "direction": "as drawn",
       "effects": [
-        "public endpoint"
+        "public entry point"
       ],
       "evidence": [
         "\"Users\" ingress \"claims.example.org\" (as drawn)"
@@ -358,7 +360,7 @@
       "verb": "alias",
       "direction": "as drawn",
       "effects": [
-        "CNAME record"
+        "DNS record and Front Door custom domain with a managed certificate"
       ],
       "evidence": [
         "\"claims.example.org\" alias \"Front Door\" (as drawn)"
@@ -372,7 +374,7 @@
       "verb": "origin",
       "direction": "as drawn",
       "effects": [
-        "Front Door origin and route"
+        "Front Door sends /* to it"
       ],
       "evidence": [
         "\"Front Door\" origin \"App gateway\" (as drawn)"
@@ -386,7 +388,7 @@
       "verb": "routes",
       "direction": "as drawn",
       "effects": [
-        "backend on port 443"
+        "Application Gateway backend on port 443"
       ],
       "evidence": [
         "\"App gateway\" routes \"Claims API\" (as drawn)"
@@ -400,7 +402,7 @@
       "verb": "routes",
       "direction": "as drawn",
       "effects": [
-        "backend on port 80"
+        "Application Gateway backend on port 80"
       ],
       "evidence": [
         "\"App gateway\" routes \"Document converter\" (as drawn)"
@@ -414,7 +416,7 @@
       "verb": "connects",
       "direction": "as drawn",
       "effects": [
-        "network path to Claims DB on port 5432"
+        "reaches port 5432 through the virtual network"
       ],
       "evidence": [
         "\"Claims API\" connects \"Claims DB\" (as drawn)"
@@ -428,7 +430,7 @@
       "verb": "uses",
       "direction": "as drawn",
       "effects": [
-        "role assignment: Service Bus data roles"
+        "role assignment: Azure Service Bus Data Sender"
       ],
       "evidence": [
         "\"Claims API\" uses \"Claims queue\" (as drawn)"
@@ -442,7 +444,7 @@
       "verb": "triggers",
       "direction": "as drawn",
       "effects": [
-        "identity-based trigger settings and role (declare the trigger in the function code)"
+        "identity-based trigger settings and role. Declare the trigger in the function code with the connection name ServiceBusConnection"
       ],
       "evidence": [
         "\"Claims queue\" triggers \"Claim processor\" (as drawn)"
@@ -470,7 +472,7 @@
       "verb": "uses",
       "direction": "as drawn",
       "effects": [
-        "Cosmos DB data-plane role assignment"
+        "Cosmos DB role assignment: data contributor"
       ],
       "evidence": [
         "\"Claim processor\" uses \"Audit log\" (as drawn)"
@@ -522,6 +524,20 @@
   "findings": [
     {
       "level": "info",
+      "code": "chosen-cidr",
+      "message": "Address ranges were chosen for \"app-subnet\", \"data-subnet\", \"vm-subnet\", in the order they are drawn. Write the ranges into the diagram before you deploy, because a range that changes later replaces the subnet and everything in it",
+      "shape_id": null,
+      "page_id": null
+    },
+    {
+      "level": "info",
+      "code": "placeholder-image",
+      "message": "\"Document converter\" starts plain Ubuntu 24.04 with nothing listening. Set shape data image=publisher:offer:sku:version or install your software",
+      "shape_id": "vm",
+      "page_id": "page1"
+    },
+    {
+      "level": "info",
       "code": "placeholder-image",
       "message": "\"Claims API\" runs Microsoft's quickstart image. Set shape data image=... to deploy your own",
       "shape_id": "api",
@@ -530,29 +546,36 @@
     {
       "level": "info",
       "code": "function-code",
-      "message": "\"Claim processor\": Terraform creates the Function App. Deploy the code and declare triggers in it (func azure functionapp publish)",
+      "message": "\"Claim processor\": Terraform creates the Function App without code. Declare its triggers in the code and deploy it with func azure functionapp publish. HTTP triggers ask for a key unless their authLevel is anonymous",
       "shape_id": "fn",
       "page_id": "page1"
     },
     {
       "level": "warning",
+      "code": "key-in-state",
+      "message": "\"Claim processor\": the Functions host needs a storage key, so the key of its own storage account is kept in Terraform state. Protect the state file",
+      "shape_id": "fn",
+      "page_id": "page1"
+    },
+    {
+      "level": "info",
       "code": "frontdoor-domain",
-      "message": "\"Front Door\" also needs a Front Door custom domain for this name before it serves traffic",
+      "message": "\"Front Door\" serves its own domain once the domain's registrar points at the name servers of \"claims.example.org\" and Azure has issued the certificate, which can take an hour",
+      "shape_id": "fd",
+      "page_id": "page1"
+    },
+    {
+      "level": "warning",
+      "code": "origin-encryption",
+      "message": "\"Front Door\" calls \"App gateway\" over plain HTTP, because it has no certificate. Traffic between the two is not encrypted",
       "shape_id": "fd",
       "page_id": "page1"
     },
     {
       "level": "info",
       "code": "entra-db-user",
-      "message": "\"Claims API\" signs in to \"Claims DB\" with its managed identity. Create the matching database role inside the database",
-      "shape_id": "api",
-      "page_id": "page1"
-    },
-    {
-      "level": "info",
-      "code": "gateway-subnet",
-      "message": "\"App gateway\" needs a subnet of its own, so one was added",
-      "shape_id": "agw",
+      "message": "\"Claims DB\" gives its clients no database login by itself. Sign in as the administrator once and create a user for their managed identities",
+      "shape_id": "db",
       "page_id": "page1"
     },
     {
@@ -560,6 +583,13 @@
       "code": "http-only",
       "message": "\"App gateway\" listens on HTTP port 80. Add a certificate and HTTPS listener for production",
       "shape_id": "agw",
+      "page_id": "page1"
+    },
+    {
+      "level": "warning",
+      "code": "public-endpoint",
+      "message": "\"Claims API\" also answers on its own public address, because \"App gateway\" calls it there. Anyone who knows that address can go around \"App gateway\"",
+      "shape_id": "api",
       "page_id": "page1"
     }
   ]

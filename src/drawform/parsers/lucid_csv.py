@@ -24,9 +24,9 @@ from __future__ import annotations
 import csv
 import io
 import re
-from typing import Optional
 
 from ..model import Diagram, Group, Line, Page, Shape
+from ._json import UnknownFormat
 
 _STANDARD = {
     "id", "name", "shape library", "page id", "contained by", "group", "line source",
@@ -39,7 +39,7 @@ NO_ARROW = {"", "none"}
 
 
 def looks_like(text: str) -> bool:
-    first = text.lstrip("﻿").splitlines()[0] if text.strip() else ""
+    first = text.lstrip("\ufeff").splitlines()[0] if text.strip() else ""
     cols = {c.strip().lower() for c in first.split(",")}
     return "name" in cols and ("id" in cols) and ("shape library" in cols or "page id" in cols)
 
@@ -55,7 +55,12 @@ def _ids(value: str) -> list[str]:
 
 
 def parse(text: str) -> Diagram:
-    reader = csv.DictReader(io.StringIO(text.lstrip("﻿")))
+    csv.field_size_limit(2**27)  # A long note is not an error.
+    reader = csv.DictReader(io.StringIO(text.lstrip("\ufeff").replace("\0", ""), newline=""))
+    try:
+        rows = list(reader)
+    except csv.Error as exc:
+        raise UnknownFormat(f"The CSV file cannot be read: {exc}") from None
     if reader.fieldnames is None:
         return Diagram(source_format="lucid-csv", warnings=["The CSV file is empty"])
     header = {name: (name or "").strip().lower() for name in reader.fieldnames}
@@ -81,7 +86,7 @@ def parse(text: str) -> Diagram:
     groups: dict[str, Group] = {}
     pending_group: list[tuple[str, str]] = []
     order = 0
-    for row in reader:
+    for row in rows:
         rid = col(row, "id")
         name = col(row, "name")
         if not rid:
@@ -157,5 +162,4 @@ def parse(text: str) -> Diagram:
                 shapes[m].group_ids.append(gid)
     if not diagram.pages and diagram.shapes:
         diagram.pages.append(Page(id=diagram.shapes[0].page_id or "page", title=""))
-    _ = Optional
     return diagram
