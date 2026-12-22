@@ -15,7 +15,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Optional, Union
+from typing import Optional, Union
 
 from .generators import GENERATORS, Settings
 from .ir import CLOUDS, Architecture
@@ -46,10 +46,12 @@ __all__ = [
 # Warnings that mean the output may not match the diagram. Strict mode fails on
 # these. Other warnings are advice about the generated infrastructure.
 STRICT_CODES = frozenset({
-    "low-confidence", "unsupported-service", "unknown-cloud", "ambiguous-direction",
-    "unsupported-connection", "cross-cloud", "unreachable", "placement-unknown",
-    "ambiguous-vpc", "multiple-regions", "bad-parent", "bad-region", "expression-blocked", "parse",
-    "dangling-connection", "cloud-conflict", "several-pages", "bad-cidr", "ignored-option",
+    # Something in the diagram could not be read with certainty.
+    "low-confidence", "unsupported-service", "unknown-cloud", "ambiguous-direction", "unsupported-connection", "cross-cloud", "unreachable", "placement-unknown",
+    "ambiguous-vpc", "multiple-regions", "bad-parent", "bad-region", "expression-blocked", "parse", "dangling-connection", "cloud-conflict", "several-pages",
+    # Something was read, and then built differently from how it is drawn.
+    "bad-cidr", "bad-shape-data", "bad-zone", "ignored-option", "ignored-path", "adjusted-option", "port-mismatch", "duplicate-path", "route-path", "shared-listener",
+    "moved-subnet", "small-subnet", "unused-firewall", "lb-type", "lb-without-targets", "api-without-routes", "one-way", "https-not-generated", "public-service", "iam-auth",
 })
 
 
@@ -126,5 +128,4 @@ def convert(
             raise ConversionError(f"Strict mode: {len(blocking)} uncertain or unsupported item(s). See the report", report)
     if not modules:
         raise ConversionError("No cloud resources were recognised in the diagram. See the report", report)
-    _ = Any
     return result

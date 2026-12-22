@@ -11,6 +11,7 @@
 
 import json
 import os
+import random
 import re
 import shutil
 import subprocess
@@ -20,6 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import drawform
+from drawform import hcl
 from drawform.parsers import parse
 
 HERE = Path(__file__).resolve().parent
@@ -205,6 +207,19 @@ class TerraformTests(unittest.TestCase):
             with self.subTest(case=case.name):
                 r = subprocess.run([TERRAFORM, "fmt", "-check", "-recursive", "-diff", str(case)], capture_output=True, text=True)
                 self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_any_text_comes_back_from_terraform_unchanged(self):
+        pick = random.Random(7).choice
+        pieces = ["$", "${", "$${", "$$${", "%", "%{", "%%{", "}", "\\", '"', "\n", "\t", "\r", "é", "🚀", "\u2028", "<<EOT", "#", "//", "/*", "a", "~}"]
+        texts = ["".join(pick(pieces) for _ in range(1 + i % 7)) for i in range(1500)]
+        block = hcl.Block("locals").set("list", texts).set("map", {f"{i}{t}": t for i, t in enumerate(texts[:300])})
+        outputs = [hcl.Block("output", [n]).set("value", hcl.Expr(f"local.{n}")) for n in ("list", "map")]
+        with tempfile.TemporaryDirectory() as tmp:
+            write(Path(tmp), {"main.tf": hcl.render([block, *outputs])})
+            self.assertEqual(terraform(tmp, "apply", "-auto-approve"), "")
+            shown = json.loads(subprocess.run([TERRAFORM, "output", "-json"], cwd=tmp, capture_output=True, text=True).stdout)
+        self.assertEqual(shown["list"]["value"], texts)
+        self.assertEqual(shown["map"]["value"], {f"{i}{t}": t for i, t in enumerate(texts[:300])})
 
     @unittest.skipUnless(os.environ.get("DRAWFORM_VALIDATE"), "set DRAWFORM_VALIDATE=1 to download providers and validate")
     def test_validate_and_mocked_apply(self):
