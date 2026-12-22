@@ -653,7 +653,7 @@ _DOMAIN = re.compile(r"^(?=.{4,253}$)(?:[a-z0-9_](?:[a-z0-9-]{0,61}[a-z0-9])?\.)
 
 def _megabytes(value: str, bare: Callable[[float], str]) -> int:
     """A quantity in MB, or 0. `bare` names the unit of a number without one."""
-    m = _QUANTITY.match(value)
+    m = _QUANTITY.fullmatch(value)
     return round(float(m.group(1)) * _IN_MB[(m.group(2) or bare(float(m.group(1))))[0].lower()]) if m else 0
 
 
@@ -678,9 +678,11 @@ def check_value(key: str, value: str) -> Optional[str]:
         return f"{cpu / 1024 if cpu >= 64 else cpu:g}" if cpu else None
     if key == "domain":
         domain = re.sub(r"^[a-z]+://", "", value.lower()).strip("/. ")
-        return domain if _DOMAIN.match(domain) else None
+        return domain if _DOMAIN.fullmatch(domain) else None
     if key == "health_path":
         return "/" + value.lstrip("/") if not re.search(r"\s", value) else None
+    if key == "version":
+        return value.lstrip("vV") if re.fullmatch(r"[vV]?\d+(\.\d+)*", value) else None
     if key in ("image", "size", "engine_version", "hash_key"):
         return value if re.fullmatch(r"[\w.:/@+-]+", value) else None
     return value

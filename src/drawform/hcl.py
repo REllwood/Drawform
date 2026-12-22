@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from typing import Any, Iterable, Union
 
 INDENT = "  "
-_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]*$")
+_IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*")
 _SHORT_LIST = 70
 
 
@@ -149,7 +149,7 @@ def quote(text: str) -> str:
 
 
 def _key(name: str) -> str:
-    return name if _IDENT_RE.match(name) else quote(name)
+    return name if _IDENT_RE.fullmatch(name) else quote(name)
 
 
 # ---------------------------------------------------------------------------

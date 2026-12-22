@@ -21,6 +21,7 @@ from .generators import GENERATORS, Settings
 from .ir import CLOUDS, Architecture
 from .model import Diagram
 from .naming import prefix_from, prefix_problem
+from .output import write_files
 from .parsers import UnknownFormat, parse
 from .report import ConversionError, Report
 from .topology import Options, build
@@ -58,6 +59,8 @@ class ConversionResult:
     architecture: Architecture
     modules: dict[str, dict[str, str]] = field(default_factory=dict)
     """Terraform files per cloud: {"aws": {"main.tf": "...", ...}}."""
+    kept: list[Path] = field(default_factory=list)
+    """Edited function code that the last `write` left alone."""
 
     def files(self) -> dict[str, str]:
         """Every output file keyed by relative path, including the report."""
@@ -70,15 +73,14 @@ class ConversionResult:
         out["drawform-report.json"] = self.report.to_json()
         return out
 
-    def write(self, directory: Union[str, os.PathLike]) -> list[Path]:
-        """Write the files. With several clouds, each gets its own subfolder."""
-        root = Path(directory)
-        written = []
-        for rel, text in sorted(self.files().items()):
-            path = root / rel
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(text, encoding="utf-8")
-            written.append(path)
+    def write(self, directory: Union[str, os.PathLike], force: bool = False) -> list[Path]:
+        """Write the files. With several clouds, each gets its own subfolder.
+
+        Files of an earlier run are replaced, or removed when no longer needed. If
+        somebody edited them, FileExistsError is raised and nothing changes, unless
+        `force` is set. Function code that was edited is always kept.
+        """
+        written, self.kept = write_files(Path(directory), self.files(), force)
         return written
 
 

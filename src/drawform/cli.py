@@ -19,37 +19,31 @@ from .ir import CLOUDS
 from .parsers import FORMATS, parse
 
 
-def _regions(values: list[str]) -> dict[str, str]:
+def _pairs(option: str, example: str, values: Optional[list[str]]) -> dict[str, str]:
+    """Read repeated NAME=VALUE options."""
     out: dict[str, str] = {}
     for item in values or []:
-        if "=" not in item:
-            raise argparse.ArgumentTypeError(f"--region expects cloud=region, got {item!r}")
-        cloud, region = item.split("=", 1)
-        cloud = cloud.strip().lower()
-        if cloud not in CLOUDS:
-            raise argparse.ArgumentTypeError(f"unknown cloud {cloud!r} in --region")
-        out[cloud] = region.strip()
-    return out
-
-
-def _versions(values: list[str]) -> dict[str, str]:
-    out: dict[str, str] = {}
-    for item in values or []:
-        if "=" not in item:
-            raise argparse.ArgumentTypeError(f"--provider-version expects name=constraint, got {item!r}")
-        name, constraint = item.split("=", 1)
-        out[name.strip()] = constraint.strip()
+        name, _, value = (part.strip() for part in item.partition("="))
+        if not name or not value:
+            raise ValueError(f"{option} needs the form {example}, not {item!r}")
+        out[name] = value
     return out
 
 
 def _options(args: argparse.Namespace) -> Options:
+    regions = {cloud.lower(): region for cloud, region in _pairs("--region", "aws=eu-west-2", args.region).items()}
+    if unknown := sorted(set(regions) - set(CLOUDS)):
+        raise ValueError(f"--region knows {', '.join(CLOUDS)}, not {', '.join(unknown)}")
+    if not 0 <= args.min_confidence <= 1:
+        raise ValueError(f"--min-confidence is a number from 0 to 1, not {args.min_confidence:g}")
     return Options(
         default_cloud=args.cloud,
         min_confidence=args.min_confidence,
         strict=args.strict,
         name_prefix=args.name_prefix,
-        regions=_regions(args.region),
+        regions=regions,
         allow_expressions=getattr(args, "allow_expressions", False),
+        pages=args.page or [],
     )
 
 
@@ -72,6 +66,7 @@ def _add_common(p: argparse.ArgumentParser) -> None:
     p.add_argument("--strict", action="store_true", help="Fail on anything uncertain, unsupported or unresolved")
     p.add_argument("--name-prefix", help="Default for the name_prefix variable (default: from the diagram title)")
     p.add_argument("--region", action="append", metavar="CLOUD=REGION", help="Region per cloud, for example aws=eu-west-2")
+    p.add_argument("--page", action="append", metavar="PAGE", help="Read only this page, by title or number. Can be repeated (default: every page)")
 
 
 def main(argv: Optional[list[str]] = None) -> int:
@@ -84,6 +79,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     c.add_argument("-o", "--out", default="terraform", help="Output folder (default: terraform)")
     c.add_argument("--provider-version", action="append", metavar="NAME=CONSTRAINT", help='Provider version constraint, for example aws="~> 6.0"')
     c.add_argument("--report", choices=["text", "json", "none"], default="text", help="What to print when done")
+    c.add_argument("--force", action="store_true", help="Replace files in the output folder that were edited since drawform wrote them. Function code is always kept")
     c.add_argument("--allow-expressions", action="store_true", help="Write tf.* shape data values that start with expr: as raw HCL")
 
     a = sub.add_parser("analyse", aliases=["analyze"], help="Show how each shape and connector is read, without generating Terraform")
@@ -115,15 +111,17 @@ def main(argv: Optional[list[str]] = None) -> int:
             return 1 if report.errors else 0
 
         try:
-            result = convert(diagram, _options(args), provider_versions=_versions(args.provider_version))
+            result = convert(diagram, _options(args), provider_versions=_pairs("--provider-version", 'aws="~> 6.0"', args.provider_version))
         except ConversionError as exc:
             sys.stderr.write(exc.report.summary())
             sys.stderr.write(f"drawform: {exc}\n")
             return 1
-        written = result.write(args.out)
+        written = result.write(args.out, force=args.force)
         if args.report == "text":
             sys.stdout.write(result.report.summary())
             sys.stdout.write(f"Wrote {len(written)} files to {args.out}\n")
+            for path in result.kept:
+                sys.stdout.write(f"Kept your code in {path}\n")
         elif args.report == "json":
             sys.stdout.write(result.report.to_json())
         return 1 if result.report.errors else 0

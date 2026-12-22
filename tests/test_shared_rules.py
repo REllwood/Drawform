@@ -97,6 +97,21 @@ class AddressTests(unittest.TestCase):
         self.assertEqual(str(pool.next()), "10.0.0.64/26")
 
 
+class AccessTests(unittest.TestCase):
+    READ = {"aws": "secretsmanager:GetSecretValue", "gcp": "roles/secretmanager.secretAccessor", "azure": "Key Vault Secrets"}
+    WRITE = {"aws": "secretsmanager:PutSecretValue", "gcp": "roles/secretmanager.secretVersionAdder", "azure": "Key Vault Secrets Officer"}
+
+    def test_a_secret_gives_exactly_the_access_that_is_drawn(self):
+        cases = {("",): (True, False), ("reads",): (True, False), ("writes",): (False, True), ("reads and writes",): (True, True), ("reads", "writes"): (True, True)}
+        for cloud in CLOUDS:
+            for words, (reads, writes) in cases.items():
+                with self.subTest(cloud=cloud, words=words):
+                    tf = terraform(convert([shape("f", "function", "Worker", cloud), shape("s", "secret", "Token", cloud)], [line("f", "s", w) for w in words]))
+                    self.assertEqual(self.WRITE[cloud] in tf, writes)
+                    if cloud != "azure":  # One Azure role covers both.
+                        self.assertEqual(self.READ[cloud] in tf, reads)
+
+
 class NameTests(unittest.TestCase):
     def test_shortened_names_stay_different(self):
         a, b = shorten("customer-orders-service-api", 20), shorten("customer-orders-service-worker", 20)
@@ -106,7 +121,7 @@ class NameTests(unittest.TestCase):
     def test_prefix_rules(self):
         for good in ("app", "shop-orders", "a1", "customer-platform-pro"):
             self.assertIsNone(prefix_problem(good), good)
-        for bad in ("", "a", "Shop", "app-", "a--b", "1app", "x" * 22, "internal", "internal-tools", "sg-x", "google-shop", "my-google-app"):
+        for bad in ("", "a", "Shop", "app-", "a--b", "1app", "x" * 22, "internal", "internal-tools", "sg-x", "google-shop", "my-google-app", "shop\n"):
             self.assertIsNotNone(prefix_problem(bad), bad)
 
     def test_any_title_gives_a_valid_prefix(self):
@@ -128,7 +143,7 @@ class OptionTests(unittest.TestCase):
 
     def test_values_that_make_no_sense_are_reported_and_not_used(self):
         for kind, key, value in [("vm", "port", "70000"), ("vm", "port", "http"), ("function", "memory", "lots"), ("database.sql", "storage", "big"),
-                                 ("queue", "fifo", "maybe"), ("autoscaling", "min", "-7"), ("dns", "domain", "not a domain!")]:
+                                 ("queue", "fifo", "maybe"), ("autoscaling", "min", "-7"), ("kubernetes", "version", "latest"), ("dns", "domain", "not a domain!")]:
             with self.subTest(key=key, value=value):
                 r = convert([shape("x", kind, "Thing", **{key: value})])
                 self.assertIn("bad-shape-data", codes(r))

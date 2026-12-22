@@ -46,7 +46,7 @@ RESERVED_STARTS = ("internal-", "sg-", "goog")
 
 def prefix_problem(prefix: str) -> Optional[str]:
     """Why a name prefix would be refused by one of the clouds, or None."""
-    if not re.match(PREFIX_PATTERN, prefix) or not 2 <= len(prefix) <= PREFIX_MAX:
+    if not re.fullmatch(PREFIX_PATTERN, prefix) or not 2 <= len(prefix) <= PREFIX_MAX:
         return PREFIX_RULE
     if f"{prefix}-".startswith(RESERVED_STARTS) or "google" in prefix:
         return "It may not contain google, or start with goog, internal- or sg-, because the clouds refuse such names"

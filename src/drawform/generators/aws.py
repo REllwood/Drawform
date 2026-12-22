@@ -1053,7 +1053,7 @@ class AwsGenerator(BaseGenerator):
             self._statement(src, ["sns:Publish"], [Expr(hd["topic"] + ".arn")], sid)
             self._env(src, self.env_name(dst, "TOPIC_ARN"), Expr(hd["topic"] + ".arn"))
         elif dst.kind == "security.secret":
-            actions = (["secretsmanager:GetSecretValue"] if access != "write" else []) + (["secretsmanager:PutSecretValue"] if access == "write" else [])
+            actions = (["secretsmanager:GetSecretValue"] if access != "write" else []) + (["secretsmanager:PutSecretValue"] if access != "read" else [])
             self._statement(src, actions + ["secretsmanager:DescribeSecret"], [hd["arn"]], sid)
             self._env(src, self.env_name(dst, "SECRET_ARN"), hd["arn"])
         elif dst.kind == "security.kms":

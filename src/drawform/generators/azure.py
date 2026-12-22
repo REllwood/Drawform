@@ -1358,8 +1358,7 @@ class AzureGenerator(BaseGenerator):
             self._setting(src, self.env_name(dst, "ENDPOINT"), Expr(hd["account"] + ".endpoint"))
             return self.effect(rel, f"Cosmos DB role assignment: {'data reader' if access == 'read' else 'data contributor'}")
         if dst.kind == "security.secret":
-            # An arrow without a word means the usual thing, reading the secrets.
-            role = "Key Vault Secrets Officer" if access in ("write", "readwrite") else "Key Vault Secrets User"
+            role = "Key Vault Secrets User" if access == "read" else "Key Vault Secrets Officer"
             self._setting(src, self.env_name(dst, "VAULT_URI"), Expr(hd["vault"] + ".vault_uri"))
         else:
             role = "Key Vault Crypto User"

@@ -973,6 +973,11 @@ class GcpGenerator(BaseGenerator):
             self._env(src, self.env_name(dst, "QUEUE"), Expr(hd["tasks"] + ".id"))
         elif dst.kind == "security.secret":
             role = "roles/secretmanager.secretVersionAdder" if access == "write" else "roles/secretmanager.secretAccessor"
+            if access == "readwrite":  # No single role covers both.
+                add = self.m.resource("iam", "google_secret_manager_secret_iam_member", nm + "_add")
+                add.set("secret_id", Expr(hd["secret"] + ".id"))
+                add.set("role", "roles/secretmanager.secretVersionAdder")
+                add.set("member", member)
             b = self.m.resource("iam", "google_secret_manager_secret_iam_member", nm)
             b.set("secret_id", Expr(hd["secret"] + ".id"))
             self._env(src, self.env_name(dst, "SECRET"), Expr(hd["secret"] + ".id"))

@@ -109,6 +109,8 @@ def _line_props(text: str) -> dict[str, str]:
         props["access"] = "read"
     elif writes and not reads:
         props["access"] = "write"
+    elif reads and writes:
+        props["access"] = "readwrite"
     if "https" in words:
         props["protocol"] = "https"
     return props
@@ -645,7 +647,7 @@ class _Builder:
             leaves = directed and (a if line.target_arrow else b).id == dst.id
             if dst.kind == "messaging.topic":
                 props["access"] = "read" if leaves else "write"
-            elif dst.kind == "messaging.queue" and leaves:
+            elif dst.kind == "security.secret" or dst.kind == "messaging.queue" and leaves:
                 props["access"] = "read"
         return Relation(
             id=line.id,
@@ -672,9 +674,11 @@ def select_pages(diagram: Diagram, wanted: list[str]) -> Diagram:
     chosen: set[str] = set()
     for want in wanted:
         key = want.strip().casefold()
-        hits = [p.id for p in diagram.pages if p.title.strip().casefold() == key or p.id == want]
-        if not hits and key.isdigit() and 1 <= int(key) <= len(diagram.pages):
+        hits = [p.id for p in diagram.pages if p.title.strip().casefold() == key]
+        if not hits and key.isdecimal() and 1 <= int(key) <= len(diagram.pages):
             hits = [diagram.pages[int(key) - 1].id]
+        # Ids come last, because in a CSV export they are row numbers.
+        hits = hits or [p.id for p in diagram.pages if p.id == want]
         if not hits:
             titles = ", ".join(f'"{p.title or i}"' for i, p in enumerate(diagram.pages, 1))
             raise ValueError(f'there is no page "{want}". This document has {titles or "no pages"}')
