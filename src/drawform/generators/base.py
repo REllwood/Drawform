@@ -10,10 +10,10 @@ from typing import Any, Callable, Optional, Union
 
 from .. import cidr as cidrlib
 from .. import hcl
-from ..catalog import KINDS
+from ..catalog import KINDS, PLACEMENT_OPTIONS
 from ..hcl import Block, Comment, Expr
 from ..ir import CLOUD_NAMES, Architecture, Component, Relation
-from ..naming import PREFIX_MAX, PREFIX_PATTERN, PREFIX_RULE, RESERVED_STARTS, shorten, snake
+from ..naming import PREFIX_MAX, PREFIX_PATTERN, PREFIX_RULE, RESERVED_STARTS, kebab, shorten, snake
 from ..report import ConversionError, Report
 
 SECTIONS = [
@@ -250,8 +250,6 @@ def apply_passthrough(block: Block, attrs: dict[str, str], allow_expressions: bo
     return applied, refused
 
 
-# Options that placement and naming use before any generator runs.
-SETTLED = {"cloud", "service", "name", "resource_name", "skip", "region", "zone", "variant", "parent", "terraform_type", "role", "cidr"}
 SHORT_PREFIX_MAX = 11
 
 
@@ -333,6 +331,10 @@ class BaseGenerator:
     def label(self, c: Component) -> str:
         return c.label or KINDS[c.kind].title if c.kind in KINDS else (c.label or c.kind)
 
+    def some(self, comps: list[Component]) -> str:
+        """The labels of a few components, for a message about all of them."""
+        return ", ".join(f'"{self.label(c)}"' for c in comps[:4]) + (f" and {len(comps) - 4} more" if len(comps) > 4 else "")
+
     def slug(self, c: Component, max_len: int = 40) -> str:
         """The component's unique cloud name, cut to length without losing uniqueness."""
         return shorten(c.slug or c.name.replace("_", "-"), max_len)
@@ -350,6 +352,10 @@ class BaseGenerator:
             f'length(var.name_prefix) <= {SHORT_PREFIX_MAX} ? var.name_prefix : "${{trimsuffix(substr(var.name_prefix, 0, 6), "-")}}-${{substr(sha1(var.name_prefix), 0, 4)}}"'
         ))
         return hcl.template(Expr("local.short_prefix"), "-" + shorten(stem, limit - SHORT_PREFIX_MAX - 1 - len(end)) + end)
+
+    def stem(self, block: Block) -> str:
+        """A name for a resource no shape names, as unique as its address."""
+        return kebab(block.labels[1], max_len=200)
 
     def res_name(self, c: Component, limit: int = 100, end: str = "") -> Expr:
         """A cloud resource name like "${var.name_prefix}-orders-db"."""
@@ -420,8 +426,7 @@ class BaseGenerator:
         self.more_ranges = pool
         chosen = [c for c in vpcs if contained and not stated[c.id]] + [s for subs in drawn.values() for s in subs if s.id not in self.nets]
         if chosen:
-            names = ", ".join(f'"{self.label(c)}"' for c in chosen[:4]) + (f" and {len(chosen) - 4} more" if len(chosen) > 4 else "")
-            self.info("chosen-cidr", f"Address ranges were chosen for {names}, in the order they are drawn. Write the ranges into the diagram before you deploy, "
+            self.info("chosen-cidr", f"Address ranges were chosen for {self.some(chosen)}, in the order they are drawn. Write the ranges into the diagram before you deploy, "
                       "because a range that changes later replaces the subnet and everything in it")
 
     def _bad_range(self, c: Component, text: str, why: str) -> None:
@@ -453,6 +458,32 @@ class BaseGenerator:
 
     def _implicit_vpc(self, reason: Component) -> Component:  # pragma: no cover - overridden
         raise NotImplementedError
+
+    def placed(self, c: Component, chosen: list[dict[str, Any]], candidates: list[dict[str, Any]]) -> None:
+        """Name the subnets a component was given, when drawn ones were left out."""
+        if any(s["component"] is not None and s not in chosen for s in candidates):
+            names = " and ".join(f'"{self.label(s["component"])}"' for s in chosen if s["component"] is not None)
+            self.info("placed-in-subnet", f'"{self.label(c)}" could use several subnets, and was placed in {names}. Draw it inside the one you want', c)
+
+    def one_subnet(self, group: Component, members: list[Component]) -> None:
+        """A template holds one subnet, so servers drawn in others are reported."""
+        homes = [(m, self.within(m, "network.subnet")) for m in members]
+        for m, home in homes[1:]:
+            if home is not None and home is not homes[0][1]:
+                used = f'"{self.label(homes[0][1])}"' if homes[0][1] else "the one of its network"
+                self.warn("shared-template", f'"{self.label(m)}" is drawn in "{self.label(home)}", but the servers of "{self.label(group)}" share one template and one subnet, which is {used}', m)
+
+    def _check_overlaps(self) -> None:
+        """A shape inside two boxes of one kind gets the nearest. Boxes inside each other are no choice."""
+        for c in self.comps:
+            for kind in ("network.vpc", "network.subnet", "network.security_group", "scope.resource_group", "compute.autoscaling"):
+                if kind == "compute.autoscaling" and c.kind != "compute.vm":
+                    continue
+                boxes = [a for a in self.arch.ancestors(c) if a.kind == kind and a.cloud == self.cloud]
+                left = [b for b in boxes[1:] if b.id not in boxes[0].containers or boxes[0].id in b.containers]
+                if left:
+                    self.warn("overlapping-boxes", f'"{self.label(c)}" is inside "{self.label(boxes[0])}" and also inside {" and ".join(chr(34) + self.label(b) + chr(34) for b in left)}. '
+                                                   f'Only "{self.label(boxes[0])}" was used', c)
 
     def _same_vpc(self, a: Component, b: Component) -> bool:
         return self._vpc_of(a) is self._vpc_of(b)
@@ -499,7 +530,7 @@ class BaseGenerator:
 
         An empty name is the zone itself. None means it cannot be made, which is reported.
         """
-        records = self.h[zone.id].setdefault("records", set())
+        records = self.h[zone.id].setdefault("records", {})
         wanted, domain = domain_in(rel.label), self.zone_domain(zone)
         if wanted and domain and wanted != domain and not wanted.endswith("." + domain):
             self.unwired(rel, f"{wanted} is not inside the zone {domain}")
@@ -508,7 +539,10 @@ class BaseGenerator:
         if name in records:
             self.unwired(rel, f"the zone already has a record for {name or domain}")
             return None
-        records.add(name)
+        records[name] = dst
+        if name and not wanted:
+            self.warn("chosen-domain", f'"{self.label(dst)}" gets the name {name} in the zone "{self.label(zone)}", because the zone itself points at "{self.label(records[""])}". '
+                                       "Write the name on the connector to choose", dst)
         return name, bool(name and wanted)
 
     def _public_ingress(self, c: Component) -> bool:
@@ -588,6 +622,7 @@ class BaseGenerator:
     def generate(self) -> Module:
         for c in self.comps:
             c.props.seen.clear()
+        self._check_overlaps()
         self.setup()
         for kind in BUILD_ORDER:
             builder: Optional[Callable[[Component], None]] = getattr(self, "build_" + kind.replace(".", "_"), None)
@@ -631,7 +666,7 @@ class BaseGenerator:
                 applied = self._passthrough(block, c)
                 if applied:
                     self.info("passthrough", f'"{self.label(c)}": set {", ".join(applied)} from shape data', c)
-        unused = sorted(c.given - c.props.seen - SETTLED)
+        unused = sorted(c.given - c.props.seen - PLACEMENT_OPTIONS)
         if unused and c.kind != "passthrough" and KINDS[c.kind].resource:
             self.warn("ignored-option", f'"{self.label(c)}": {", ".join(unused)} has no effect on this kind of shape on {CLOUD_NAMES[self.cloud]}', c)
 

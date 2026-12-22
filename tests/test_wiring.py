@@ -42,7 +42,8 @@ class LoadBalancerTests(unittest.TestCase):
                     self.assertEqual(len(blocks(tf, "azurerm_network_interface_backend_address_pool_association")), 2)
                 else:
                     self.assertEqual(len(blocks(tf, self.TARGETS[cloud])), 1)
-                    self.assertTrue("Web 1" in tf or "web_1" in tf)
+                    members = blocks(tf, "aws_lb_target_group_attachment" if cloud == "aws" else "google_compute_instance_group")
+                    self.assertEqual(len(set(re.findall(r"_instance\.(web_\d)", "".join(members)))), 2)
 
     def test_paths_go_to_the_service_they_are_drawn_to(self):
         for cloud, variant in (("aws", "application"), ("gcp", "application"), ("azure", "application_gateway")):
@@ -112,10 +113,10 @@ class MessagingTests(unittest.TestCase):
         self.assertRegex(tf, r'name += "\$\{var\.name_prefix\}-jobs\.fifo"')
         self.assertRegex(tf, r"fifo_queue += true")
 
-    def test_a_queue_waits_longer_than_its_worker(self):
+    def test_a_queue_waits_six_times_as_long_as_its_worker(self):
         tf = terraform(convert([shape("q", "queue", "Jobs"), shape("f", "function", "Worker")], [line("q", "f")]))
         timeout, hidden = (int(re.search(rf"^  {key} += (\d+)", tf, re.M).group(1)) for key in ("timeout", "visibility_timeout_seconds"))
-        self.assertGreaterEqual(hidden, timeout)
+        self.assertGreaterEqual(hidden, 6 * timeout)
 
     def test_a_second_trigger_on_one_bucket_is_refused_with_the_way_out(self):
         # S3 rejects two notifications for the same event.
@@ -147,7 +148,7 @@ class DnsAndEdgeTests(unittest.TestCase):
                 self.assertIn("app", blocks(terraform(r), kind)[0])
                 wrong = convert(network(cloud, shape("z", "dns", "Zone", cloud, domain="example.org"), shape("w", "vm", "Web", cloud, ["net", "pub0"], public="true")), [line("z", "w", "app.other.net")])
                 self.assertNotIn("other.net", terraform(wrong))
-                self.assertTrue(codes(wrong) & {"unsupported-connection", "bad-shape-data", "not-public"})
+                self.assertTrue("unsupported-connection" in codes(wrong))
 
     def test_a_cdn_serves_a_private_bucket_through_its_own_identity(self):
         tf = terraform(convert([shape("c", "cdn", "Edge"), shape("b", "bucket", "Site")], [line("c", "b")]))

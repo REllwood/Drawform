@@ -15,7 +15,7 @@ from typing import Any, Optional, Union
 from ..catalog import KINDS
 from ..hcl import Attr, Block, Expr, jsonencode, template
 from ..ir import Component, Relation
-from ..naming import kebab, snake
+from ..naming import snake
 from ..paths import read_path
 from .base import BaseGenerator, database_name, scaling
 from .stubs import function_stub, usable_name
@@ -137,7 +137,7 @@ class AwsGenerator(BaseGenerator):
         sn.set("availability_zone", Expr(f"{zones}[{az}]" if az < 2 else f"element({zones}, {az})"))
         if public:
             sn.set("map_public_ip_on_launch", False)
-        sn.set("tags", {"Name": self.named(self.slug(c) if c else kebab(name)), "Tier": "public" if public else "private"})
+        sn.set("tags", {"Name": self.named(self.slug(c) if c else self.stem(sn)), "Tier": "public" if public else "private"})
         info = {"subnet": f"aws_subnet.{sn.labels[1]}", "public": public, "az": az, "vpc": vpc.id, "component": c}
         hv["subnets"].append(info)
         if public:
@@ -150,7 +150,10 @@ class AwsGenerator(BaseGenerator):
             self._implicit_vpc(c, with_subnets=False)
         vpc = self._vpc_of(c)
         public = c.flag("public") or c.props.get("role") == "public"
-        self.h[c.id].update(self._add_subnet(vpc, public, c.name, c, az=self._zone_of(c, vpc)))
+        zone = self._zone_of(c, vpc)
+        if zone is None:
+            self.h["implicit"].setdefault("zoneless", []).append(c)
+        self.h[c.id].update(self._add_subnet(vpc, public, c.name, c, az=zone))
 
     def _zone_of(self, c: Component, vpc: Component) -> Optional[int]:
         """The availability zone a subnet is drawn in or named after, as an index."""
@@ -167,13 +170,12 @@ class AwsGenerator(BaseGenerator):
     def _igw(self, vpc: Component) -> str:
         hv = self.h[vpc.id]
         if "igw" not in hv:
-            drawn = next((g for g in self.of("network.internet_gateway") if (self.within(g, "network.vpc") or vpc) is vpc), None)
+            gates = [g for g in self.of("network.internet_gateway") if (self.within(g, "network.vpc") or vpc) is vpc]
+            drawn = gates[0] if gates else None
             igw = self.m.resource("network", "aws_internet_gateway", drawn.name if drawn else vpc.name, drawn)
             igw.set("vpc_id", Expr(hv["vpc"] + ".id"))
             igw.set("tags", {"Name": self.res_name(vpc, end="-igw")})
             hv["igw"] = f"aws_internet_gateway.{igw.labels[1]}"
-            if drawn:
-                self.h[drawn.id]["done"] = True
             rt = self.m.resource("network", "aws_route_table", f"{vpc.name}_public")
             rt.set("vpc_id", Expr(hv["vpc"] + ".id"))
             r = rt.block("route")
@@ -191,11 +193,11 @@ class AwsGenerator(BaseGenerator):
         assoc.set("route_table_id", Expr(hv["public_rt"] + ".id"))
 
     def build_network_internet_gateway(self, c: Component) -> None:
-        if self.h[c.id].get("done"):
-            return
-        vpc = self._vpc_of(c)
-        self._igw(vpc)
-        self.m.addresses[c.id].append(self.h[vpc.id]["igw"])
+        address = self._igw(self._vpc_of(c))
+        if address not in self.m.addresses[c.id]:
+            first = next(g for g in self.of("network.internet_gateway") if address in self.m.addresses[g.id])
+            self.m.addresses[c.id].append(address)
+            self.info("igw-merged", f'"{self.label(c)}": a VPC has one internet gateway, so it is the same one as "{self.label(first)}"', c)
 
     def build_network_nat_gateway(self, c: Component) -> None:
         vpc = self._vpc_of(c)
@@ -217,7 +219,7 @@ class AwsGenerator(BaseGenerator):
         nat.set("subnet_id", Expr(sub_info["subnet"] + ".id"))
         nat.set("tags", {"Name": self.res_name(c)})
         nat.set("depends_on", [Expr(self._igw(vpc))])
-        hv.setdefault("nats", []).append({"nat": f"aws_nat_gateway.{nat.labels[1]}", "az": sub_info["az"]})
+        hv.setdefault("nats", []).append({"nat": f"aws_nat_gateway.{nat.labels[1]}", "az": sub_info["az"], "component": c})
 
     def _private_routes(self) -> None:
         for vpc in self.of("network.vpc") + ([self.implicit_vpc] if self.implicit_vpc else []):
@@ -226,15 +228,20 @@ class AwsGenerator(BaseGenerator):
             if not privates or not hv.get("nats"):
                 continue
             tables: dict[int, str] = {}
+            serving: dict[int, Component] = {}
             for nat in hv["nats"]:
+                first = serving.setdefault(nat["az"], nat["component"])
+                if first is not nat["component"]:
+                    self.warn("unused-nat", f'"{self.label(nat["component"])}" is in the same availability zone as "{self.label(first)}", which already serves the private subnets there, so no traffic uses it', nat["component"])
+                    continue
                 nat_name = nat["nat"].split(".", 1)[1]
                 rt = self.m.resource("network", "aws_route_table", f"{nat_name}_private")
                 rt.set("vpc_id", Expr(hv["vpc"] + ".id"))
                 r = rt.block("route")
                 r.set("cidr_block", "0.0.0.0/0")
                 r.set("nat_gateway_id", Expr(nat["nat"] + ".id"))
-                rt.set("tags", {"Name": self.named(kebab(nat_name), end="-private")})
-                tables.setdefault(nat["az"], f"aws_route_table.{rt.labels[1]}")
+                rt.set("tags", {"Name": self.named(self.stem(rt).removesuffix("-private"), end="-private")})
+                tables[nat["az"]] = f"aws_route_table.{rt.labels[1]}"
             default = next(iter(tables.values()))
             for s in privates:
                 assoc = self.m.resource("network", "aws_route_table_association", s["subnet"].split(".", 1)[1])
@@ -325,6 +332,8 @@ class AwsGenerator(BaseGenerator):
             kind = "public" if public else "private"
             found = self._add_subnet(vpc, bool(public), f"{vpc.name}_{kind}_{chr(97 + len(subnets) % 26)}", None)
             self.info("implicit-subnet", f'"{self.label(c)}" needs a {kind} subnet, so one was added', c)
+        else:
+            self.placed(c, [found], subnets)
         return found
 
     def subnet_set(self, c: Component, public: bool, members: Optional[list[Component]] = None, uniform: bool = False) -> list[dict[str, Any]]:
@@ -336,6 +345,7 @@ class AwsGenerator(BaseGenerator):
         vpc = self._vpc_of(c)
         kind = "public" if public else "private"
         chosen: list[dict[str, Any]] = []
+        rivals: list[dict[str, Any]] = []
         for member in members or [c]:
             sub = self.within(member, "network.subnet")
             if sub is not None and self.h[sub.id]["vpc"] == vpc.id and not any(s["subnet"] == self.h[sub.id]["subnet"] for s in chosen):
@@ -353,12 +363,16 @@ class AwsGenerator(BaseGenerator):
         if uniform:
             chosen = list({s["az"]: s for s in reversed(chosen)}.values())[::-1]
         azs = {s["az"] for s in chosen}
+        obvious = {_stem(s) for s in chosen}
         for s in same_kind:
             if len(azs) >= 2:
                 break
             if s["az"] not in azs:
                 chosen.append(s)
                 azs.add(s["az"])
+                if _stem(s) not in obvious:
+                    rivals += [t for t in same_kind if t["az"] == s["az"]]
+        self.placed(c, chosen, rivals)
         while len(azs) < 2:
             az = next(i for i in range(3) if i not in azs)
             chosen.append(self._add_subnet(vpc, public, f"{c.name}_{kind}_{'secondary' if azs else 'primary'}", None, az=az))
@@ -675,13 +689,12 @@ class AwsGenerator(BaseGenerator):
 
     def build_compute_autoscaling(self, c: Component) -> None:
         members = [m for m in self.of("compute.vm") if m.props.get("absorbed_by") == c.id]
-        pattern = members[0] if members else c
-        size = self._size(pattern if pattern.props.get("size") else c, "t3.micro")
+        size = self._size(c, "t3.micro")
         _, profile = self._instance_role(c)
         sg = self.sg_of(c)
         lt = self.m.resource("compute", "aws_launch_template", c.name, c)
         lt.set("name_prefix", self.res_name(c, end="-"))
-        lt.set("image_id", self._ami(pattern if pattern.props.get("image") else c, size))
+        lt.set("image_id", self._ami(c, size))
         lt.set("instance_type", size)
         lt.set("vpc_security_group_ids", [Expr(sg + ".id")])
         lt.block("iam_instance_profile").set("name", Expr(profile + ".name"))
@@ -712,7 +725,7 @@ class AwsGenerator(BaseGenerator):
         tag.set("key", "Name")
         tag.set("value", self.res_name(c))
         tag.set("propagate_at_launch", True)
-        self.h[c.id].update(asg=asg, port=self.port_of(pattern, self.port_of(c, 80)), placed=subnets, own_image=bool(pattern.props.get("image") or c.props.get("image")))
+        self.h[c.id].update(asg=asg, port=self.port_of(c, 80), placed=subnets, own_image=bool(c.props.get("image")))
         for m in members:
             self.h[m.id].update(self.h[c.id])
 
@@ -1089,6 +1102,9 @@ class AwsGenerator(BaseGenerator):
             return self.unwired(rel, "functions are generated from a zip package, not a container image")
         if src.kind == "compute.container_service":
             if not src.props.get("image"):
+                first = h.setdefault("registry", dst)
+                if first is not dst:
+                    return self.unwired(rel, f'the service already runs the image in "{self.label(first)}". Set shape data image=... to choose another')
                 h["container"]["image"] = Expr(f'"${{{self.h[dst.id]["repo"]}.repository_url}}:latest"')
                 self.info("push-image", f'"{self.label(src)}" runs the latest image in "{self.label(dst)}". Push one before its tasks can start', src)
             self.effect(rel, "the execution role may pull from the repository")
@@ -1126,7 +1142,7 @@ class AwsGenerator(BaseGenerator):
     def _target_group(self, lb: Component, target: Component, ttype: str, port: int, shared: bool) -> str:
         hl = self.h[lb.id]
         tg = self.m.resource("edge", "aws_lb_target_group", f"{lb.name}_vms_{port}" if shared else f"{lb.name}_{target.name}", target)
-        tg.set("name", self.named(kebab(tg.labels[1], max_len=200), 32))
+        tg.set("name", self.named(self.stem(tg), 32))
         tg.set("target_type", ttype)
         if ttype != "lambda":
             tg.set("port", port)
@@ -1428,6 +1444,9 @@ class AwsGenerator(BaseGenerator):
     # ----------------------------------------------------------------- finish
 
     def finish(self) -> None:
+        if zoneless := self.h["implicit"].get("zoneless"):
+            self.info("chosen-zone", f"Availability zones were chosen for {self.some(zoneless)}, in the order they are drawn. Set shape data zone before you deploy, "
+                      "because a zone that changes later replaces the subnet and everything in it")
         self._private_routes()
         self._check_ways_out()
         self._finish_load_balancers()

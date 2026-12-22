@@ -5,7 +5,7 @@
     "aws"
   ],
   "summary": {
-    "infos": 3,
+    "infos": 4,
     "lines_applied": 6,
     "shapes_actor": 1,
     "shapes_resource": 9,
@@ -318,6 +318,13 @@
       "message": "\"Application Load Balancer\" must span two availability zones, so a second public subnet was added",
       "shape_id": "OzAS5Kn3u9PV",
       "page_id": "0_0"
+    },
+    {
+      "level": "info",
+      "code": "chosen-zone",
+      "message": "Availability zones were chosen for \"Public subnet\", \"Private subnet\", in the order they are drawn. Set shape data zone before you deploy, because a zone that changes later replaces the subnet and everything in it",
+      "shape_id": null,
+      "page_id": null
     },
     {
       "level": "warning",

@@ -488,6 +488,30 @@ class _Builder:
                     if decision is not None:
                         decision.evidence.append(f'becomes the instance template of "{cont.label or cont.kind}"')
                     break
+        for group in self.components.values():
+            members = [self.components[m] for m, into in self.absorbed.items() if into == group.id]
+            if members:
+                self._share_template(group, members)
+
+    def _share_template(self, group: Component, members: list[Component]) -> None:
+        """The servers of a group come from one template, which takes its options from the first that has them."""
+        title = group.label or group.kind
+        for key in catalog.TEMPLATE_OPTIONS:
+            holders = [c for c in (*members, group) if c.props.get(key)]
+            if not holders:
+                continue
+            used = holders[0]
+            for other in holders[1:]:
+                if other.props[key] != used.props[key]:
+                    self.report.add("warning", "shared-template", f'"{other.label or other.kind}" says {key} {other.props[key]}, but the servers of "{title}" share one template, '
+                                                                  f'which uses {used.props[key]} from "{used.label or used.kind}"', other.id, other.page_id)
+            group.props[key] = used.props[key]
+            group.given.add(key)
+        for member in members:
+            lost = sorted(member.given - set(catalog.TEMPLATE_OPTIONS) - catalog.PLACEMENT_OPTIONS) + [f"tf.{k}" for k in sorted(member.passthrough)]
+            if lost:
+                self.report.add("warning", "ignored-option", f'"{member.label or member.kind}": {", ".join(lost)} has no effect, because the server comes from the template of "{title}". '
+                                                             "Set it on the group", member.id, member.page_id)
 
     def note_pages(self) -> None:
         used = {c.page_id for c in self.components.values() if c.cloud and self._creates_something(c)}
@@ -505,8 +529,8 @@ class _Builder:
     def assign_names(self) -> None:
         """Name everything uniquely: Terraform identifiers and cloud resource names.
 
-        Lucid may export shapes in a different order each time, so equal labels
-        are told apart by shape id. Order would rename, and so replace, resources.
+        Equal labels are told apart by shape id, not by drawing order, so moving a
+        shape to the front or back does not rename, and so replace, a resource.
         """
         idents, slugs = NameRegistry("_"), NameRegistry("-")
 

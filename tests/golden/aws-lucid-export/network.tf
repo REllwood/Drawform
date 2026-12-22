@@ -105,7 +105,7 @@ resource "aws_subnet" "application_load_balancer_public_secondary" {
   availability_zone       = data.aws_availability_zones.available.names[1]
   map_public_ip_on_launch = false
   tags = {
-    Name = "${var.name_prefix}-application-load-balancer-public-seconda"
+    Name = "${var.name_prefix}-application-load-balancer-public-se-e760"
     Tier = "public"
   }
 }

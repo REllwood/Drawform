@@ -184,10 +184,9 @@ class AzureGenerator(BaseGenerator):
             plain = plain[: room - 4] + hashlib.sha256(stem.encode()).hexdigest()[:4]
         return Expr(f'"${{substr(replace(var.name_prefix, "-", ""), 0, {keep})}}{plain}{suffix}"')
 
-    @staticmethod
-    def _child_name(block: Block) -> str:
+    def _child_name(self, block: Block) -> str:
         """A name below a parent resource: the Terraform name, which is unique and never too short."""
-        return shorten(kebab(block.labels[1], max_len=200), 80)
+        return shorten(self.stem(block), 80)
 
     def _client(self) -> str:
         self.m.data("security", "azurerm_client_config", "current")
@@ -243,7 +242,7 @@ class AzureGenerator(BaseGenerator):
         hv = self.h[vnet.id]
         rng = (self.nets.get(c.id) if c else None) or self.next_range(vnet)
         s = self.m.resource("network", "azurerm_subnet", name, c)
-        s.set("name", self.slug(c) if c else kebab(s.labels[1], max_len=80))
+        s.set("name", self.slug(c) if c else self._child_name(s))
         s.set("resource_group_name", hv["rg"])
         s.set("virtual_network_name", Expr(hv["vnet"] + ".name"))
         s.set("address_prefixes", [str(rng)])
@@ -322,8 +321,7 @@ class AzureGenerator(BaseGenerator):
                 free = [s for s in shared if self.uses.get(s["component"].id) == "general"] or [s for s in shared if s["component"].id not in self.uses]
                 if free:
                     self.uses[free[0]["component"].id] = "general"
-                    if len(shared) > 1:
-                        self.info("placed-in-subnet", f'"{self.label(c)}" is not drawn inside a subnet, so it was placed in "{self.label(free[0]["component"])}"', c)
+                    self.placed(c, free[:1], shared)
                     return self._settle(free[0], use, c)
             key, name = (vnet.id, use), f"{vnet.name}_{'default' if use == 'general' else use}"
         extra = self.h["extra"]
@@ -384,7 +382,7 @@ class AzureGenerator(BaseGenerator):
                 guard[info["subnet"]] = self.h[box.id]["nsg"]
             elif (c is not None and c.variant == "with_nsg") or any(o["info"] is info and o["own"] is None and not o["optional"] for o in self.openings):
                 name = info["subnet"].split(".", 1)[1]
-                guard[info["subnet"]] = self._nsg(name, self.named(kebab(name, max_len=80), 80, "-nsg"), c)
+                guard[info["subnet"]] = self._nsg(name, self.named(kebab(name, max_len=200), 80, "-nsg"), c)
         priority: dict[str, int] = {}
         rules: dict[tuple[str, ...], str] = {}
         for o in self.openings:
@@ -398,7 +396,7 @@ class AzureGenerator(BaseGenerator):
                 stem = f"{where}_{snake(o['source'])}_{o['port'].split('-')[0]}"
                 r = self.m.resource("network", "azurerm_network_security_rule", stem if nsg == guard.get(subnet) else f"{nsg.split('.', 1)[1]}_{stem}")
                 priority[nsg] = priority.get(nsg, 90) + 10
-                r.set("name", shorten(f"allow-{kebab(o['source'])}-{o['port']}-{kebab(where, max_len=80)}", 80))
+                r.set("name", shorten(f"allow-{kebab(o['source'])}-{o['port']}-{kebab(where, max_len=200)}", 80))
                 r.set("priority", priority[nsg])
                 r.set("direction", "Inbound")
                 r.set("access", "Allow")
@@ -950,11 +948,11 @@ class AzureGenerator(BaseGenerator):
     def build_compute_autoscaling(self, c: Component) -> None:
         self.needs("compute", "insights")
         members = [m for m in self.of("compute.vm") if m.props.get("absorbed_by") == c.id]
-        pattern = self._pattern(c)
+        self.one_subnet(c, members)
         info = self._place(c)
         assert info is not None
         low, want, high = scaling(c, max(len(members), 1), max(2 * len(members), 2), max(len(members), 1))
-        size = self._vm_size(pattern if pattern.props.get("size") else c, "Standard_B2s")
+        size = self._vm_size(c, "Standard_B2s")
         ss = self.m.resource("compute", "azurerm_linux_virtual_machine_scale_set", c.name, c)
         ss.set("name", self.res_name(c, 58))  # Azure names the servers after it, which leaves 58 characters.
         self._common(ss, c)
@@ -963,10 +961,12 @@ class AzureGenerator(BaseGenerator):
         ss.set("zones", sorted({z for z in map(self._zone, members or [c]) if z}) or None)
         ss.set("upgrade_mode", "Manual")
         self._login(ss)
-        self._machine_image(ss, pattern if pattern.props.get("image") else c, size)
+        self._machine_image(ss, c, size)
         od = ss.block("os_disk")
         od.set("caching", "ReadWrite")
         od.set("storage_account_type", "StandardSSD_LRS")
+        if c.props.get("storage_gb"):
+            od.set("disk_size_gb", self.bounded(c, "storage_gb", 30, 30, 4095))
         ni = ss.block("network_interface")
         ni.set("name", "primary")
         ni.set("primary", True)
@@ -1010,7 +1010,7 @@ class AzureGenerator(BaseGenerator):
             sa.set("cooldown", "PT5M")
         self._tags(auto)
         self.h[c.id].update(vmss=addr, ipc=ipc, principal=Expr(addr + ".identity[0].principal_id"), info=info, net=info["vnet"],
-                            port=self.port_of(pattern if pattern.props.get("port") else c, 80), pip=None, own=own, balanced={})
+                            port=self.port_of(c, 80), pip=None, own=own, balanced={})
         for m in members:
             self.h[m.id].update(self.h[c.id])
 
@@ -1076,7 +1076,7 @@ class AzureGenerator(BaseGenerator):
         if key not in self.h["environments"]:
             name = info["subnet"].split(".", 1)[1] if info else "main"
             env = self.m.resource("compute", "azurerm_container_app_environment", name)
-            env.set("name", self.named(kebab(name, max_len=80), 60, "-env"))
+            env.set("name", self.named(kebab(name, max_len=200), 60, "-env"))
             self._common(env, c)
             env.set("logs_destination", "log-analytics")
             env.set("log_analytics_workspace_id", Expr(self._logs() + ".id"))
@@ -1737,7 +1737,7 @@ class AzureGenerator(BaseGenerator):
             entry["api"] = f"azurerm_api_management_api.{a.labels[1]}"
         op = self.m.resource("edge", "azurerm_api_management_api_operation", nm)
         op.set("for_each", Expr(f"toset({METHODS})"))
-        op.set("operation_id", Expr(f'"${{lower(each.key)}}-{shorten(kebab(op.labels[1], max_len=200), 70)}"'))
+        op.set("operation_id", Expr(f'"${{lower(each.key)}}-{shorten(self.stem(op), 70)}"'))
         op.set("api_name", Expr(entry["api"] + ".name"))
         op.set("api_management_name", Expr(ha["apim"] + ".name"))
         op.set("resource_group_name", Expr(ha["apim"] + ".resource_group_name"))

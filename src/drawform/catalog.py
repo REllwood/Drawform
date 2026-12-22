@@ -614,6 +614,10 @@ PROP_ALIASES = {
     "cpu": ["cpu", "vcpu"],
     "protocol": ["protocol", "listener_protocol"],
 }
+TEMPLATE_OPTIONS = ("size", "image", "port", "storage_gb", "health_path")
+"""What the servers of an auto scaling group have in common."""
+PLACEMENT_OPTIONS = {"cloud", "service", "name", "resource_name", "skip", "region", "zone", "variant", "parent", "terraform_type", "role", "cidr"}
+"""Options that placement and naming use before any generator runs."""
 _PROP_LOOKUP = {alias: canonical for canonical, aliases in PROP_ALIASES.items() for alias in aliases}
 _PREFIXES = ("drawform.", "drawform:", "drawform_", "terraform.", "terraform:")
 

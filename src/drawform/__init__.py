@@ -51,7 +51,7 @@ STRICT_CODES = frozenset({
     "ambiguous-vpc", "multiple-regions", "bad-parent", "bad-region", "expression-blocked", "parse", "dangling-connection", "cloud-conflict", "several-pages",
     # Something was read, and then built differently from how it is drawn.
     "bad-cidr", "bad-shape-data", "bad-zone", "ignored-option", "ignored-path", "adjusted-option", "port-mismatch", "duplicate-path", "route-path", "shared-listener",
-    "moved-subnet", "small-subnet", "unused-firewall", "lb-type", "lb-without-targets", "api-without-routes", "one-way", "https-not-generated", "public-service", "iam-auth",
+    "moved-subnet", "small-subnet", "overlapping-boxes", "shared-template", "unused-nat", "chosen-domain", "unused-firewall", "lb-type", "lb-without-targets", "api-without-routes", "one-way", "https-not-generated", "public-service", "iam-auth",
 })
 
 

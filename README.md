@@ -75,8 +75,9 @@ Run `convert` into the same folder whenever the diagram changes. drawform keeps 
 - Files of your own, such as `backend.tf`, are left alone. That is the place for changes you want to keep.
 - If you edited a generated `.tf` file, nothing is written and the message names the file. `--force` replaces it.
 - Function code you edited under `functions/` is always kept, even with `--force`.
+- A folder written before drawform kept a manifest is treated as yours. The first run refuses to replace files that would change, and `--force` replaces them. It cannot tell which old files are no longer needed, so remove those by hand.
 
-Read `terraform plan` before you apply a changed diagram. Renaming a shape renames its resource, and most clouds replace a renamed resource. drawform picks address ranges in drawing order when the diagram has none, so write the ranges on the network and subnet shapes (as text or `cidr` shape data) before the first apply. Set `name` shape data to keep a resource and its name when you change the label.
+Read `terraform plan` before you apply a changed diagram. Renaming a shape renames its resource, and most clouds replace a renamed resource. Where the diagram leaves something open, drawform takes the first shape drawn and the report says which one it was: an address range, an availability zone, the subnet of a server drawn outside every subnet, or the target of a bare domain name. Adding or reordering shapes can change those choices, so settle them in the diagram before the first apply. Address ranges matter most. Write them on the network and subnet shapes, as text or `cidr` shape data. Set `name` shape data to keep a resource and its name when you change the label.
 
 ## Python API
 
@@ -102,7 +103,7 @@ files = result.files()                # {"network.tf": "...", "drawform-report.j
 
 ## What gets generated
 
-Each cloud gets `versions.tf`, `providers.tf`, `variables.tf` and one file per area (`network.tf`, `compute.tf`, `data.tf`, `messaging.tf`, `edge.tf`, `security.tf`, `iam.tf`, `outputs.tf`). Output matches `terraform fmt` exactly and is identical for identical input.
+Each cloud gets `versions.tf`, `providers.tf`, `variables.tf` and one file per area (`network.tf`, `compute.tf`, `data.tf`, `messaging.tf`, `edge.tf`, `security.tf`, `iam.tf`, `outputs.tf`). Output is formatted the way `terraform fmt` does it and is identical for identical input. The one exception is a `tf.` map key with combined characters such as an emoji sequence, where `terraform fmt` may move an equals sign.
 
 Provider constraints: `hashicorp/aws ~> 6.0`, `hashicorp/google ~> 8.0`, `hashicorp/azurerm ~> 5.0`.
 
@@ -113,7 +114,7 @@ Provider constraints: `hashicorp/aws ~> 6.0`, `hashicorp/google ~> 8.0`, `hashic
 | Security group box | Security group shared by everything inside | Network tag and firewall rules | Network security group |
 | NAT gateway | Elastic IP, NAT gateway, private route tables | Cloud Router and Cloud NAT | NAT gateway and public IP |
 | Virtual machine | EC2 instance with IMDSv2, encrypted gp3, SSM role | Compute Engine with Shielded VM and OS Login | Linux VM with SSH key, Trusted Launch, managed identity |
-| Auto scaling group | Launch template and Auto Scaling group | Instance template, regional MIG, autoscaler | VM scale set and autoscale setting |
+| Auto scaling group, with the settings of the servers drawn inside it | Launch template and Auto Scaling group | Instance template, regional MIG, autoscaler | VM scale set and autoscale setting |
 | Kubernetes | EKS cluster and managed node group | GKE Autopilot (Standard when size or count is set) | AKS with Azure CNI overlay |
 | Containers | ECS Fargate service, task definition, logs | Cloud Run service | Container App and environment |
 | Function | Lambda with a starter handler | Cloud Functions (2nd gen) with a starter handler | Function App on Flex Consumption, without code |
@@ -204,6 +205,9 @@ Every value is checked. One that makes no sense, such as port `70000` or a regio
 - `placement-unknown`: the API export has no containment information
 - `unreachable`: for example a function that talks to a private database but is not drawn inside the network
 - `chosen-cidr`: address ranges the diagram leaves open, which you should settle before the first apply
+- `chosen-zone`, `chosen-domain`, `placed-in-subnet`: other choices the diagram leaves open, with the one that was made
+- `overlapping-boxes`: a shape inside two subnets, networks or groups of the same kind, of which only the nearest counts
+- `shared-template`: servers in one scaling group that ask for different sizes, images or ports
 - `moved-subnet`: a resource that cannot live in the subnet it is drawn in, such as a VM next to an Azure database
 - `origin-encryption`, `https-not-generated`: traffic that is not encrypted until you add a certificate
 - `public-endpoint`, `key-in-state`, `password-in-state`: things to know before you put real data in

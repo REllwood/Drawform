@@ -14,7 +14,7 @@ from typing import Any, Optional
 from ..catalog import KINDS
 from ..hcl import Attr, Block, Expr, template
 from ..ir import Component, Relation
-from ..naming import NameRegistry, kebab, shorten, snake
+from ..naming import NameRegistry, shorten, snake
 from ..paths import read_path
 from .base import BaseGenerator, database_name, scaling
 from .stubs import function_stub, usable_name
@@ -177,7 +177,7 @@ class GcpGenerator(BaseGenerator):
         hn = self.h[net.id]
         rng = (self.nets.get(c.id) if c else None) or self.next_range(net)
         s = self.m.resource("network", "google_compute_subnetwork", name, c)
-        s.set("name", self.named(self.slug(c) if c else kebab(name)))
+        s.set("name", self.named(self.slug(c) if c else self.stem(s)))
         s.set("ip_cidr_range", str(rng))
         s.set("region", Expr("var.region"))
         s.set("network", Expr(hn["network"] + ".id"))
@@ -189,13 +189,17 @@ class GcpGenerator(BaseGenerator):
     def build_network_subnet(self, c: Component) -> None:
         self.h[c.id].update(self._add_subnet(self._vpc_of(c), c.name, c))
 
-    def _subnet_in(self, net: Component) -> dict[str, Any]:
+    def _subnet_in(self, net: Component, c: Component) -> dict[str, Any]:
         """Some subnet of a network, for a workload that is not drawn inside one."""
-        return self.h[net.id]["subnets"][0] if self.h[net.id]["subnets"] else self._add_subnet(net, f"{net.name}_default", None)
+        subnets = self.h[net.id]["subnets"]
+        if not subnets:
+            return self._add_subnet(net, f"{net.name}_default", None)
+        self.placed(c, subnets[:1], subnets)
+        return subnets[0]
 
     def subnet_of(self, c: Component) -> dict[str, Any]:
         sub = self.within(c, "network.subnet")
-        return self.h[sub.id] if sub is not None else self._subnet_in(self._vpc_of(c))
+        return self.h[sub.id] if sub is not None else self._subnet_in(self._vpc_of(c), c)
 
     def build_network_security_group(self, c: Component) -> None:
         self.h[c.id]["tag"] = self._tag(c)
@@ -211,7 +215,7 @@ class GcpGenerator(BaseGenerator):
         if self.m.has("google_compute_firewall", name):
             return
         fw = self.m.resource("network", "google_compute_firewall", name)
-        fw.set("name", self.named(kebab(name, max_len=100)))
+        fw.set("name", self.named(self.stem(fw)))
         fw.set("network", Expr(self.h[c.id]["network"] + ".id"))
         fw.set("description", why[:2048])
         fw.set("direction", "INGRESS")
@@ -585,19 +589,19 @@ class GcpGenerator(BaseGenerator):
 
     def build_compute_autoscaling(self, c: Component) -> None:
         members = [m for m in self.of("compute.vm") if m.props.get("absorbed_by") == c.id]
-        pattern = members[0] if members else c
-        sub = self.subnet_of(pattern)
+        self.one_subnet(c, members)
+        sub = self.subnet_of(members[0] if members else c)
         sa = self._sa(c)
-        machine = self._machine(pattern if pattern.props.get("size") else c, "e2-small")
+        machine = self._machine(c, "e2-small")
         it = self.m.resource("compute", "google_compute_instance_template", c.name, c)
         it.set("name_prefix", template(Expr("var.name_prefix"), "-" + self.slug(c, 20) + "-"))
         it.set("machine_type", machine)
         it.set("tags", self.tags_of(c))
         d = it.block("disk")
-        d.set("source_image", self._image(pattern if pattern.props.get("image") else c, machine))
+        d.set("source_image", self._image(c, machine))
         d.set("auto_delete", True)
         d.set("boot", True)
-        d.set("disk_size_gb", self.bounded(pattern if pattern.props.get("storage_gb") else c, "storage_gb", 20, 10, 65536))
+        d.set("disk_size_gb", self.bounded(c, "storage_gb", 20, 10, 65536))
         it.block("network_interface").set("subnetwork", Expr(sub["subnet"] + ".id"))
         sab = it.block("service_account")
         sab.set("email", Expr(sa + ".email"))
@@ -623,7 +627,7 @@ class GcpGenerator(BaseGenerator):
         ap.set("max_replicas", high)
         ap.set("cooldown_period", 60)
         ap.block("cpu_utilization").set("target", 0.6)
-        self.h[c.id].update(mig=addr, group=mig, network=sub["network"], net=sub["net"], port=self.port_of(pattern, self.port_of(c, 80)), public=False)
+        self.h[c.id].update(mig=addr, group=mig, network=sub["network"], net=sub["net"], port=self.port_of(c, 80), public=False)
         for m in members:
             self.h[m.id].update(self.h[c.id])
 
@@ -692,7 +696,7 @@ class GcpGenerator(BaseGenerator):
             goals = [r.target for r in self.relations if r.verb == "connects" and r.source == c.id and self.h[r.target].get("net")]
             if not goals:
                 return None
-            info = self._subnet_in(self.arch.get(self.h[goals[0]]["net"]) or self.implicit_vpc)
+            info = self._subnet_in(self.arch.get(self.h[goals[0]]["net"]) or self.implicit_vpc, c)
             self.info("vpc-egress", f'"{self.label(c)}" is not drawn inside a subnet, but "{self.label(self.arch.get(goals[0]))}" has only a private address, so it gets an outbound connection to that network', c)
         if info["range"].prefixlen > 26:
             self.warn("small-subnet", f'"{self.label(c)}" needs a subnet of /26 or larger for its connection to the network, and {info["range"]} is smaller', c)
@@ -1413,6 +1417,8 @@ class GcpGenerator(BaseGenerator):
 
     def wire_encrypts(self, rel: Relation, src: Component, dst: Component) -> None:
         key, hs = self.h[dst.id]["key"], self.h[src.id]
+        if "cmk" in hs:
+            return self.unwired(rel, "it is already encrypted with another key")
         if src.kind == "storage.object":
             hs["block"].block("encryption").set("default_kms_key_name", Expr(key + ".id"))
             agent, who = Expr(self._gcs_agent()), "storage"
@@ -1423,6 +1429,7 @@ class GcpGenerator(BaseGenerator):
             return self.unwired(rel, "the queue reads another topic and stores nothing itself. Draw the arrow from that topic")
         else:
             return self.unwired(rel, f"customer managed keys for {KINDS[src.kind].title} are not generated for Google Cloud")
+        hs["cmk"] = key
         name = f"{dst.name}_{who}_agent"
         if not self.m.has("google_kms_crypto_key_iam_member", name):
             g = self.m.resource("security", "google_kms_crypto_key_iam_member", name)

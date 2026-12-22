@@ -125,6 +125,142 @@ class StableNameTests(unittest.TestCase):
                     self.assertEqual(first, second)
 
 
+class ChoiceTests(unittest.TestCase):
+    """Where several shapes would do, the report says which one was taken."""
+
+    def message(self, result, code):
+        found = [f.message for f in result.report.findings if f.code == code]
+        self.assertEqual(len(found), 1, (code, found))
+        return found[0]
+
+    def two_subnets(self, cloud, *extra, **zones):
+        return [shape("n", "vpc", "Net", cloud), shape("a", "subnet", "Private A", cloud, ["n"]), shape("b", "subnet", "Private B", cloud, ["n"]), *extra]
+
+    def test_a_server_outside_the_subnets(self):
+        for cloud in CLOUDS:
+            with self.subTest(cloud=cloud):
+                r = convert(self.two_subnets(cloud, shape("v", "vm", "Web", cloud, ["n"])))
+                self.assertIn('"Private A"', self.message(r, "placed-in-subnet"))
+                r = convert(self.two_subnets(cloud, shape("v", "vm", "Web", cloud, ["n", "a"])))
+                self.assertNotIn("placed-in-subnet", codes(r))
+
+    def test_a_cluster_outside_the_subnets(self):
+        tiers = [shape(f"{t}{z}", "subnet", f"{t} {z}", inside=["n"], zone=z) for t in ("App", "Data") for z in "ab"]
+        r = convert([shape("n", "vpc", "Net"), *tiers, shape("k", "kubernetes", "Cluster", inside=["n"])])
+        self.assertRegex(self.message(r, "placed-in-subnet"), '"Cluster".*"App a" and "App b"')
+        r = convert([shape("n", "vpc", "Net"), *tiers, shape("k", "kubernetes", "Cluster", inside=["n", "Dataa"])])
+        self.assertNotIn("placed-in-subnet", codes(r))
+        self.assertRegex(terraform(r), r"subnet_ids += \[aws_subnet.data_a.id, aws_subnet.data_b.id\]")
+
+    def test_a_shape_inside_two_boxes_of_one_kind(self):
+        for cloud in CLOUDS:
+            for kind in ("subnet", "security_group", "autoscaling"):
+                with self.subTest(cloud=cloud, kind=kind):
+                    boxes = [shape("n", "vpc", "Net", cloud), shape("a", kind, "First", cloud, ["n"]), shape("b", kind, "Second", cloud, ["n"])]
+                    text = self.message(convert([*boxes, shape("v", "vm", "Web", cloud, ["n", "a", "b"])]), "overlapping-boxes")
+                    self.assertRegex(text, r'"Web".*"First".*"Second"')
+
+    def test_boxes_inside_each_other_are_not_a_choice(self):
+        for cloud in CLOUDS:
+            r = convert([shape("n", "vpc", "Net", cloud), shape("a", "security_group", "Outer", cloud, ["n"]), shape("b", "security_group", "Inner", cloud, ["n", "a"]), shape("v", "vm", "Web", cloud, ["b"])])
+            self.assertNotIn("overlapping-boxes", codes(r))
+
+    def test_two_boxes_that_contain_each_other(self):
+        for cloud in CLOUDS:
+            boxes = [shape("n", "vpc", "Net", cloud), shape("a", "subnet", "First", cloud, ["n", "b"]), shape("b", "subnet", "Second", cloud, ["n", "a"])]
+            self.assertIn("overlapping-boxes", codes(convert([*boxes, shape("v", "vm", "Web", cloud, ["a"])])))
+
+    def test_a_service_runs_the_image_the_report_names(self):
+        r = convert([shape("s", "container_service", "Api"), shape("a", "container_registry", "Repo one"), shape("b", "container_registry", "Repo two")], [line("s", "a"), line("s", "b")])
+        self.assertIn('"Repo one"', self.message(r, "push-image"))
+        self.assertIn('= "${aws_ecr_repository.repo_one.repository_url}:latest"', terraform(r))
+        self.assertEqual([d.status for d in r.report.relations], ["applied", "unsupported"])
+
+    def test_subnets_that_name_no_availability_zone(self):
+        def subnets(**data):
+            return convert([shape("n", "vpc", "Net"), shape("a", "subnet", "Private app", inside=["n"], **data), shape("b", "subnet", "Private data b", inside=["n"])])
+        text = self.message(subnets(), "chosen-zone")
+        self.assertIn('"Private app"', text)
+        self.assertNotIn("data b", text)
+        self.assertNotIn("chosen-zone", codes(subnets(zone="a")))
+
+    def test_a_second_internet_gateway(self):
+        r = convert([shape("n", "vpc", "Net"), shape("s", "subnet", "Public", inside=["n"]), shape("g", "internet_gateway", "Gate 1", inside=["n"]), shape("h", "internet_gateway", "Gate 2", inside=["n"])])
+        self.assertRegex(self.message(r, "igw-merged"), '"Gate 2".*"Gate 1"')
+
+    def test_nat_gateways_that_share_a_zone_or_leave_one_out(self):
+        def nat(*zones):
+            subnets = [shape(f"{k}{z}", "subnet", f"{k} {z.upper()}", inside=["n"], zone=z) for k in ("Public", "Private") for z in "ab"]
+            return convert([shape("n", "vpc", "Net"), *subnets, *(shape(f"g{i}", "nat_gateway", f"NAT {i}", inside=["n", f"Public{z}"]) for i, z in enumerate(zones))])
+        self.assertRegex(self.message(nat("a", "a"), "unused-nat"), '"NAT 1".*"NAT 0"')
+        self.assertFalse({"unused-nat"} & codes(nat("a", "b")))
+        self.assertFalse({"unused-nat"} & codes(nat("a")))
+
+    def test_the_bare_domain_goes_to_one_target(self):
+        for cloud in CLOUDS:
+            with self.subTest(cloud=cloud):
+                shapes = [shape("n", "vpc", "Net", cloud), shape("z", "dns", "shop.example.com", cloud), *(shape(x, "load_balancer", f"Front {x}", cloud, ["n"], public="true") for x in "ab"),
+                          *(shape(f"v{x}", "vm", f"Web {x}", cloud, ["n"]) for x in "ab")]
+                routes = [line("a", "va"), line("b", "vb")]
+                self.assertRegex(self.message(convert(shapes, [*routes, line("z", "a"), line("z", "b")]), "chosen-domain"), '"Front b".*front-b.*"Front a"')
+                self.assertNotIn("chosen-domain", codes(convert(shapes, [*routes, line("z", "a"), line("z", "b", "www.shop.example.com")])))
+
+    def test_a_second_key_is_refused(self):
+        for cloud in ("aws", "gcp"):
+            for kind in ("bucket", "topic"):
+                with self.subTest(cloud=cloud, kind=kind):
+                    r = convert([shape("x", kind, "Files", cloud), shape("k", "kms", "Key one", cloud), shape("m", "kms", "Key two", cloud)], [line("x", "k"), line("x", "m")])
+                    self.assertEqual([d.status for d in r.report.relations], ["applied", "unsupported"])
+                    uses = re.findall(r"^ +\w*(?:kms_key_name|kms_master_key_id) += (\S+)", terraform(r), re.M)
+                    self.assertEqual(len(uses), 1, uses)
+                    self.assertIn("key_one", uses[0])
+
+
+class ServerGroupTests(unittest.TestCase):
+    """Servers drawn inside a group come from one template."""
+
+    SIZE = {"aws": "m5.large", "gcp": "n2-standard-2", "azure": "Standard_D2s_v5"}
+
+    def group(self, cloud, *servers, lines=(), **options):
+        return convert([shape("n", "vpc", "Net", cloud), shape("g", "autoscaling", "Fleet", cloud, ["n"], **options), shape("lb", "load_balancer", "Front", cloud, ["n"]),
+                        *(shape(f"v{i}", "vm", f"Web {i}", cloud, ["n", "g"], **data) for i, data in enumerate(servers))], [line("lb", "g"), *lines])
+
+    def test_the_group_takes_the_options_of_its_servers(self):
+        for cloud in CLOUDS:
+            with self.subTest(cloud=cloud):
+                r = self.group(cloud, {"port": 8080, "size": self.SIZE[cloud], "storage_gb": 77}, {"port": 8080})
+                tf = terraform(r)
+                self.assertRegex(tf, r"port\w* += (?:\[)?\"?8080")
+                self.assertIn(self.SIZE[cloud], tf)
+                self.assertRegex(tf, r"(?:disk|volume)_size\w* += 77\n")
+                self.assertFalse({"shared-template", "ignored-option"} & codes(r))
+
+    def test_servers_that_differ_are_reported(self):
+        for cloud in CLOUDS:
+            with self.subTest(cloud=cloud):
+                r = self.group(cloud, {"port": 8080}, {"port": 9090}, port=7070)
+                found = [f.message for f in r.report.findings if f.code == "shared-template"]
+                self.assertEqual(len(found), 2, found)
+                self.assertRegex(found[0], '"Web 1".*9090.*"Fleet".*8080.*"Web 0"')
+                self.assertRegex(found[1], '"Fleet".*7070.*8080.*"Web 0"')
+                self.assertNotIn("9090", terraform(r))
+
+    def test_servers_drawn_in_different_subnets(self):
+        for cloud in CLOUDS:
+            with self.subTest(cloud=cloud):
+                r = convert([shape("n", "vpc", "Net", cloud), *(shape(x, "subnet", f"Private {x.upper()}", cloud, ["n"]) for x in "ab"), shape("g", "autoscaling", "Fleet", cloud, ["n"]),
+                             *(shape(f"v{x}", "vm", f"Web {x}", cloud, ["n", "g", x]) for x in "ab")])
+                if cloud == "aws":
+                    self.assertRegex(terraform(r), r"vpc_zone_identifier += \[aws_subnet.private_a.id, aws_subnet.private_b.id\]")
+                self.assertEqual("shared-template" in codes(r), cloud != "aws")
+
+    def test_options_a_template_cannot_hold_are_reported(self):
+        for cloud in CLOUDS:
+            with self.subTest(cloud=cloud):
+                r = self.group(cloud, {"public": "true", "tf__user_data": "x"})
+                self.assertRegex(" ".join(f.message for f in r.report.findings if f.code == "ignored-option"), '"Web 0": public, tf.user_data .*"Fleet"')
+
+
 class AccessTests(unittest.TestCase):
     READ = {"aws": "secretsmanager:GetSecretValue", "gcp": "roles/secretmanager.secretAccessor", "azure": "Key Vault Secrets"}
     WRITE = {"aws": "secretsmanager:PutSecretValue", "gcp": "roles/secretmanager.secretVersionAdder", "azure": "Key Vault Secrets Officer"}
@@ -145,6 +281,11 @@ class NameTests(unittest.TestCase):
         a, b = shorten("customer-orders-service-api", 20), shorten("customer-orders-service-worker", 20)
         self.assertNotEqual(a, b)
         self.assertLessEqual(max(len(a), len(b)), 20)
+
+    def test_added_subnets_of_networks_with_long_equal_names(self):
+        shapes = [s for i in range(3) for s in (shape(f"n{i}", "vpc", "N" * 60, "gcp"), shape(f"v{i}", "vm", "Web", "gcp", [f"n{i}"]))]
+        found = re.findall(r'google_compute_subnetwork" "\w+" \{\n +name += (".*")', terraform(convert(shapes)))
+        self.assertEqual((len(found), len(set(found))), (3, 3), found)
 
     def test_prefix_rules(self):
         for good in ("app", "shop-orders", "a1", "customer-platform-pro"):
