@@ -5,7 +5,7 @@
     "azure"
   ],
   "summary": {
-    "infos": 10,
+    "infos": 11,
     "lines_applied": 18,
     "lines_unsupported": 1,
     "shapes_actor": 1,
@@ -737,6 +737,13 @@
     }
   ],
   "findings": [
+    {
+      "level": "info",
+      "code": "chosen-cidr",
+      "message": "Address ranges were chosen for \"hub\", \"web\", \"data\", \"sql\" and 2 more, in the order they are drawn. Write the ranges into the diagram before you deploy, because a range that changes later replaces the subnet and everything in it",
+      "shape_id": null,
+      "page_id": null
+    },
     {
       "level": "info",
       "code": "role-delay",

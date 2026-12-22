@@ -183,6 +183,8 @@ resource "aws_iam_role_policy_attachment" "webhook_awslambda_basic_execution_rol
   policy_arn = "arn:${data.aws_partition.current.partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
 }
 
+data "aws_caller_identity" "current" {}
+
 resource "aws_iam_role_policy" "platform_access" {
   name = "access"
   role = aws_iam_role.platform_nodes.name

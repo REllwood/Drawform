@@ -418,6 +418,11 @@ class BaseGenerator:
                     self.nets[sub.id] = wanted
             self.h[home or "implicit"]["alloc"] = cidrlib.Allocator(net, cidrlib.child_prefix(net, len(drawn[home]) + 2), taken)
         self.more_ranges = pool
+        chosen = [c for c in vpcs if contained and not stated[c.id]] + [s for subs in drawn.values() for s in subs if s.id not in self.nets]
+        if chosen:
+            names = ", ".join(f'"{self.label(c)}"' for c in chosen[:4]) + (f" and {len(chosen) - 4} more" if len(chosen) > 4 else "")
+            self.info("chosen-cidr", f"Address ranges were chosen for {names}, in the order they are drawn. Write the ranges into the diagram before you deploy, "
+                      "because a range that changes later replaces the subnet and everything in it")
 
     def _bad_range(self, c: Component, text: str, why: str) -> None:
         self.warn("bad-cidr", f'"{self.label(c)}": {text} {why}, so another range was chosen', c)

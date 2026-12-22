@@ -5,11 +5,11 @@
     "aws"
   ],
   "summary": {
-    "infos": 4,
-    "lines_applied": 26,
+    "infos": 5,
+    "lines_applied": 28,
     "lines_unsupported": 2,
     "shapes_actor": 1,
-    "shapes_resource": 24,
+    "shapes_resource": 25,
     "shapes_scope": 1,
     "warnings": 3
   },
@@ -358,6 +358,23 @@
       ],
       "addresses": [
         "aws_sqs_queue.jobs"
+      ]
+    },
+    {
+      "shape_id": "audit",
+      "label": "Audit trail",
+      "page_id": "p1",
+      "status": "resource",
+      "kind": "messaging.queue",
+      "cloud": "aws",
+      "variant": null,
+      "confidence": 0.95,
+      "evidence": [
+        "shape \"ArchAmazonSimpleQueueServiceAWS2024\" is \"simple queue service\""
+      ],
+      "addresses": [
+        "aws_sqs_queue.audit_trail",
+        "aws_sqs_queue_policy.audit_trail"
       ]
     },
     {
@@ -870,9 +887,44 @@
       "evidence": [
         "\"Checkout\" egress \"NAT\" (as drawn)"
       ]
+    },
+    {
+      "line_id": "l28",
+      "source_id": "alerts",
+      "target_id": "audit",
+      "status": "applied",
+      "verb": "subscribes",
+      "direction": "as drawn",
+      "effects": [
+        "SNS to SQS subscription and queue policy"
+      ],
+      "evidence": [
+        "\"Alerts\" subscribes \"Audit trail\" (as drawn)"
+      ]
+    },
+    {
+      "line_id": "l29",
+      "source_id": "audit",
+      "target_id": "key",
+      "status": "applied",
+      "verb": "encrypts",
+      "direction": "as drawn",
+      "effects": [
+        "encrypted with Ledger key"
+      ],
+      "evidence": [
+        "\"Audit trail\" encrypts \"Ledger key\" (as drawn)"
+      ]
     }
   ],
   "findings": [
+    {
+      "level": "info",
+      "code": "chosen-cidr",
+      "message": "Address ranges were chosen for \"Core\", \"Public A\", \"Public B\", \"Private A\" and 1 more, in the order they are drawn. Write the ranges into the diagram before you deploy, because a range that changes later replaces the subnet and everything in it",
+      "shape_id": null,
+      "page_id": null
+    },
     {
       "level": "info",
       "code": "placeholder-image",

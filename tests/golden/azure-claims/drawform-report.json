@@ -5,7 +5,7 @@
     "azure"
   ],
   "summary": {
-    "infos": 6,
+    "infos": 7,
     "lines_applied": 13,
     "shapes_actor": 1,
     "shapes_resource": 17,
@@ -522,6 +522,13 @@
     }
   ],
   "findings": [
+    {
+      "level": "info",
+      "code": "chosen-cidr",
+      "message": "Address ranges were chosen for \"app-subnet\", \"data-subnet\", \"vm-subnet\", in the order they are drawn. Write the ranges into the diagram before you deploy, because a range that changes later replaces the subnet and everything in it",
+      "shape_id": null,
+      "page_id": null
+    },
     {
       "level": "info",
       "code": "placeholder-image",

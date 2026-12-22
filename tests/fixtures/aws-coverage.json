@@ -322,6 +322,18 @@
       "linkedData": []
      },
      {
+      "id": "audit",
+      "class": "ArchAmazonSimpleQueueServiceAWS2024",
+      "textAreas": [
+       {
+        "label": "Text",
+        "text": "Audit trail"
+       }
+      ],
+      "customData": [],
+      "linkedData": []
+     },
+     {
       "id": "alerts",
       "class": "ArchAmazonSimpleNotificationServiceAWS2024",
       "textAreas": [
@@ -859,6 +871,34 @@
       "endpoint2": {
        "style": "Arrow",
        "connectedTo": "nat"
+      },
+      "textAreas": [],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l28",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "alerts"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "audit"
+      },
+      "textAreas": [],
+      "customData": [],
+      "linkedData": []
+     },
+     {
+      "id": "l29",
+      "endpoint1": {
+       "style": "None",
+       "connectedTo": "audit"
+      },
+      "endpoint2": {
+       "style": "Arrow",
+       "connectedTo": "key"
       },
       "textAreas": [],
       "customData": [],

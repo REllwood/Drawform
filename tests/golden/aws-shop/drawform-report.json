@@ -5,7 +5,7 @@
     "aws"
   ],
   "summary": {
-    "infos": 4,
+    "infos": 5,
     "lines_applied": 17,
     "shapes_actor": 1,
     "shapes_resource": 26,
@@ -808,6 +808,13 @@
     }
   ],
   "findings": [
+    {
+      "level": "info",
+      "code": "chosen-cidr",
+      "message": "Address ranges were chosen for \"Public subnet A\", \"Public subnet B\", \"App subnet A\", \"App subnet B\" and 2 more, in the order they are drawn. Write the ranges into the diagram before you deploy, because a range that changes later replaces the subnet and everything in it",
+      "shape_id": null,
+      "page_id": null
+    },
     {
       "level": "info",
       "code": "placeholder-image",

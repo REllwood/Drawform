@@ -80,6 +80,21 @@ class AddressTests(unittest.TestCase):
                 self.assertUsable("aws", nets)
                 self.assertIn("bad-cidr", codes(r))
 
+    def test_chosen_ranges_are_pointed_out(self):
+        r, _ = self.ranges("aws", "10.0.0.0/16", ["10.0.9.0/24", None, None])
+        [note] = [f.message for f in r.report.findings if f.code == "chosen-cidr"]
+        self.assertIn("Subnet b1", note)
+        self.assertNotIn("Subnet a0", note)
+        self.assertNotIn('"Net"', note)
+        self.assertIn('"Net"', "".join(f.message for f in self.ranges("azure", None, [None])[0].report.findings if f.code == "chosen-cidr"))
+        self.assertNotIn("chosen-cidr", codes(self.ranges("aws", "10.0.0.0/16", ["10.0.9.0/24"])[0]))
+
+    def test_a_subnet_added_last_leaves_the_others_alone(self):
+        for cloud in CLOUDS:
+            with self.subTest(cloud=cloud):
+                before = self.ranges(cloud, "10.0.0.0/16", [None] * 4)[1]
+                self.assertEqual(self.ranges(cloud, "10.0.0.0/16", [None] * 5)[1][: len(before)], before)
+
     def test_a_network_with_no_room_is_explained(self):
         with self.assertRaises(drawform.ConversionError) as caught:
             self.ranges("aws", "10.0.0.0/28", [None] * 5)

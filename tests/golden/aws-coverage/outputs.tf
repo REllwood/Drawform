@@ -23,6 +23,11 @@ output "jobs_queue_url" {
   value       = aws_sqs_queue.jobs.url
 }
 
+output "audit_trail_queue_url" {
+  description = "URL of the Audit trail queue."
+  value       = aws_sqs_queue.audit_trail.url
+}
+
 output "images_repository_url" {
   description = "URL of the Images repository."
   value       = aws_ecr_repository.images.repository_url
