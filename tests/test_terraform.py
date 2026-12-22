@@ -130,16 +130,29 @@ MOCKS = {
 }
 
 
+def resource_types(result):
+    return {kind for name, text in result.files().items() if name.endswith(".tf") for kind in re.findall(r'^resource "(\w+)"', text, re.M)}
+
+
 def cases():
     """Every golden output, and the coverage diagrams with very long labels."""
     for folder in sorted(p for p in GOLDEN.iterdir() if p.is_dir() and p.name.startswith(CLOUD)):
         yield folder.name, {str(p.relative_to(folder)): p.read_text(encoding="utf-8") for p in folder.rglob("*") if p.is_file()}
     for cloud in [CLOUD] if CLOUD else ["aws", "gcp", "azure"]:
         diagram = parse(str(HERE / "fixtures" / f"{cloud}-coverage.json"))
+        short = drawform.convert(diagram)
+        kinds = {c.id: c for c in short.architecture.components}
         for shape in diagram.shapes:
             if shape.text.strip() and "region" not in (shape.shape_class or "").lower():
-                shape.text += " for the whole of the customer platform and all of its partners"
-        yield f"{cloud}-long-names", drawform.convert(diagram).files()
+                # Say what each shape is, because a paragraph is not a service name and would be skipped.
+                if (known := kinds.get(shape.id)) is not None and known.kind != "passthrough":
+                    shape.data.update({k: v for k, v in (("service", known.kind), ("variant", known.variant), ("cloud", known.cloud)) if v})
+                # The accents matter: the providers count bytes, and these letters have two or three.
+                name, *rest = shape.text.split("\n")
+                shape.text = "\n".join([name + " for the whole of the customer platform and all of its partners" + " – für alle Geschäftskunden" * 90, *rest])
+        long = drawform.convert(diagram)
+        assert resource_types(long) == resource_types(short), resource_types(long) ^ resource_types(short)
+        yield f"{cloud}-long-names", long.files()
 
 
 def answer(name):

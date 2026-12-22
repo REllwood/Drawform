@@ -19,7 +19,7 @@ from typing import Any, Optional, Union
 from ..catalog import KINDS
 from ..hcl import Block, Expr
 from ..ir import Component, Relation
-from ..naming import alnum, kebab, shorten, snake
+from ..naming import alnum, clip, kebab, shorten, snake
 from ..paths import read_path
 from .base import BaseGenerator, database_name, scaling
 
@@ -405,7 +405,7 @@ class AzureGenerator(BaseGenerator):
                 r.set("destination_port_range", o["port"])
                 r.set("source_address_prefix", o["source"])
                 r.set("destination_address_prefix", "*" if o["source"] == "GatewayManager" else str(o["info"]["range"]))
-                r.set("description", o["why"][:140] or None)
+                r.set("description", clip(o["why"], 140) or None)
                 r.set("resource_group_name", Expr(nsg + ".resource_group_name"))
                 r.set("network_security_group_name", Expr(nsg + ".name"))
                 rules[key] = f"azurerm_network_security_rule.{r.labels[1]}"
@@ -1723,7 +1723,7 @@ class AzureGenerator(BaseGenerator):
             a.set("resource_group_name", Expr(ha["apim"] + ".resource_group_name"))
             a.set("api_management_name", Expr(ha["apim"] + ".name"))
             a.set("revision", "1")
-            a.set("display_name", f"{self.label(dst)} /{stem}"[:300] if stem else self.label(dst)[:300])
+            a.set("display_name", clip(f"{self.label(dst)} /{stem}" if stem else self.label(dst), 300))
             a.set("path", stem)
             a.set("protocols", ["https"])
             if dst.kind == "edge.load_balancer":

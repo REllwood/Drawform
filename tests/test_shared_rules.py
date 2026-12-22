@@ -7,7 +7,7 @@ import unittest
 import drawform
 from drawform import Options, cidr
 from drawform.model import Diagram, Line, Page, Shape
-from drawform.naming import prefix_problem, shorten
+from drawform.naming import clip, prefix_problem, shorten
 
 CLOUDS = ("aws", "gcp", "azure")
 LONG = "A very long label for a shape that somebody really did type into the box"
@@ -281,6 +281,12 @@ class AccessTests(unittest.TestCase):
 
 
 class NameTests(unittest.TestCase):
+    def test_descriptions_are_cut_by_bytes(self):
+        self.assertEqual(clip("é" * 10, 5), "éé")
+        self.assertEqual(clip("short", 5), "short")
+        tf = terraform(convert([shape("f", "function", "数" * 90, "gcp")]))
+        self.assertLessEqual(max(len(x.encode()) for x in re.findall(r'display_name += "([^"]*)"', tf)), 100)
+
     def test_shortened_names_stay_different(self):
         a, b = shorten("customer-orders-service-api", 20), shorten("customer-orders-service-worker", 20)
         self.assertNotEqual(a, b)

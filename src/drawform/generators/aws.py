@@ -15,7 +15,7 @@ from typing import Any, Optional, Union
 from ..catalog import KINDS
 from ..hcl import Attr, Block, Expr, jsonencode, template
 from ..ir import Component, Relation
-from ..naming import snake
+from ..naming import clip, snake
 from ..paths import read_path
 from .base import BaseGenerator, database_name, scaling
 from .stubs import function_stub, usable_name
@@ -384,7 +384,7 @@ class AwsGenerator(BaseGenerator):
 
     def build_security_kms(self, c: Component) -> None:
         key = self.m.resource("security", "aws_kms_key", c.name, c)
-        key.set("description", self.label(c))
+        key.set("description", clip(self.label(c), 1000))
         key.set("enable_key_rotation", True)
         key.set("deletion_window_in_days", 30)
         alias = self.m.resource("security", "aws_kms_alias", c.name, c)
@@ -395,7 +395,7 @@ class AwsGenerator(BaseGenerator):
     def build_security_secret(self, c: Component) -> None:
         s = self.m.resource("security", "aws_secretsmanager_secret", c.name, c)
         s.set("name", template(Expr("var.name_prefix"), "/" + self.slug(c)))
-        s.set("description", f"{self.label(c)}. Set the value outside Terraform.")
+        s.set("description", f"{clip(self.label(c), 1000)}. Set the value outside Terraform.")
         s.set("recovery_window_in_days", 7)
         self.h[c.id].update(arn=Expr(f"aws_secretsmanager_secret.{s.labels[1]}.arn"), block=s, kms_attr="kms_key_id")
         self.m.output(f"{c.name}_secret_arn", Expr(f"aws_secretsmanager_secret.{s.labels[1]}.arn"), f"ARN of the {self.label(c)} secret.")
@@ -565,7 +565,7 @@ class AwsGenerator(BaseGenerator):
         port = self.port_of(c, 6379)
         rg = self.m.resource("data", "aws_elasticache_replication_group", c.name, c)
         rg.set("replication_group_id", self.res_name(c, 40))
-        rg.set("description", self.label(c))
+        rg.set("description", clip(self.label(c), 250))
         rg.set("engine", engine)
         rg.set("node_type", self._size(c, "cache.t4g.micro", "cache."))
         rg.set("num_cache_clusters", 2 if multi else 1)
@@ -995,7 +995,7 @@ class AwsGenerator(BaseGenerator):
             return self.skip(c, "cdn-without-origin", f'"{self.label(c)}" has no origin it can use, so it was not generated. Connect it to a bucket or a public load balancer')
         d = self.m.resource("edge", "aws_cloudfront_distribution", c.name, c)
         d.set("enabled", True)
-        d.set("comment", self.label(c)[:128])
+        d.set("comment", clip(self.label(c), 128))
         d.set("price_class", "PriceClass_100")
         d.set("is_ipv6_enabled", True)
         self.h[c.id].update(dist=d, addr=f"aws_cloudfront_distribution.{d.labels[1]}", origins=[], behaviours=[])

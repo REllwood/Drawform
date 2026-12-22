@@ -14,7 +14,7 @@ from typing import Any, Optional
 from ..catalog import KINDS
 from ..hcl import Attr, Block, Expr, template
 from ..ir import Component, Relation
-from ..naming import NameRegistry, shorten, snake
+from ..naming import NameRegistry, clip, shorten, snake
 from ..paths import read_path
 from .base import BaseGenerator, database_name, scaling
 from .stubs import function_stub, usable_name
@@ -217,7 +217,7 @@ class GcpGenerator(BaseGenerator):
         fw = self.m.resource("network", "google_compute_firewall", name)
         fw.set("name", self.named(self.stem(fw)))
         fw.set("network", Expr(self.h[c.id]["network"] + ".id"))
-        fw.set("description", why[:2048])
+        fw.set("description", clip(why, 2048))
         fw.set("direction", "INGRESS")
         allow = fw.block("allow")
         allow.set("protocol", "tcp")
@@ -378,7 +378,7 @@ class GcpGenerator(BaseGenerator):
         r.set("location", Expr("var.region"))
         r.set("repository_id", self.res_name(c))
         r.set("format", "DOCKER")
-        r.set("description", self.label(c))
+        r.set("description", clip(self.label(c), 1000))
         self._needs(r, "artifactregistry.googleapis.com")
         addr = f"google_artifact_registry_repository.{r.labels[1]}"
         self.h[c.id].update(repo=addr)
@@ -513,7 +513,7 @@ class GcpGenerator(BaseGenerator):
         sa = self.m.resource("iam", "google_service_account", name, c)
         # 28 characters, so a PostgreSQL user made from the longest project ID still fits its limit of 63.
         sa.set("account_id", self.named(stem, 28, f"-{suffix}" if suffix else ""))
-        sa.set("display_name", f"{self.label(c)[:90]}{' ' + suffix if suffix else ''}")
+        sa.set("display_name", f"{clip(self.label(c), 100 - len(suffix) - 1)} {suffix}".strip())
         self._needs(sa, "iam.googleapis.com")
         addr = f"google_service_account.{sa.labels[1]}"
         self.h[c.id].setdefault("sa", addr)

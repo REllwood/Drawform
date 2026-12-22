@@ -32,6 +32,11 @@ def kebab(text: str, fallback: str = "resource", max_len: int = 40) -> str:
     return name or fallback
 
 
+def clip(text: str, limit: int) -> str:
+    """Text cut to a number of bytes, which is how clouds and providers count a length."""
+    return text.encode("utf-8")[:limit].decode("utf-8", "ignore").strip()
+
+
 def alnum(text: str, max_len: int = 24) -> str:
     """Lowercase letters and digits only (Azure storage accounts, registries)."""
     return _NON_ALNUM.sub("", _ascii(text).lower())[:max_len]
