@@ -136,10 +136,13 @@ def redrawn(drawing, seed):
 def contents(result):
     """What is built, without the parts that may follow drawing order: ranges, rule priorities, rule descriptions, statement ids and the order of lists."""
     out = collections.Counter()
-    for name, text in result.files().items():
-        for _, kind, _, body in BLOCK.findall(text) if name.endswith(".tf") else ():
-            if kind.startswith("azurerm_api_management_api"):
-                body = re.sub(r"^  (?:name|api_name|operation_id)\s.*$", "", body, flags=re.M)  # The first API of a target has the plain name, and a second one adds its path.
+    blocks = [b for name, text in result.files().items() if name.endswith(".tf") for b in BLOCK.findall(text)]
+    apis = {name: re.search(r"^  path\s.*$", body, re.M)[0] for _, kind, name, body in blocks if kind == "azurerm_api_management_api"}
+    for _, kind, _, body in blocks:
+        if kind.startswith("azurerm_api_management_api"):
+            # The first API of a target has the plain name, and a second one adds its path. So the path says which API is meant.
+            body = re.sub(r"^  (?:name|operation_id)\s.*$", "", body, flags=re.M)
+            body = re.sub(r"azurerm_api_management_api\.(\w+)\.name", lambda m: apis[m[1]], body)
             body = re.sub(r'^\s+(?:description|priority|Sid|availability_zone)\s.*$|"[\d.]+/\d+"', "", body, flags=re.M)
             out[kind, " ".join(sorted(re.findall(r"[^\s,\[\]]+", body)))] += 1
     return out
