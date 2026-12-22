@@ -155,7 +155,7 @@ The arrowhead sets the direction. A connector without an arrowhead is accepted w
 
 Functions and containers also get the names, addresses and ports of what they connect to as environment variables. Servers and clusters get the access but no variables.
 
-Connector labels add detail: a port (`:8080`), a path for path routing, `https`, a domain name on a DNS connector, and access words such as `reads` or `writes` that narrow IAM grants to read-only or write-only. The path `/api` covers itself and everything below it, `/api/*` covers everything below it, and `/orders/{id}` matches one segment. An arrow to a secret grants reading unless its label says `writes`.
+Connector labels add detail: a port (`:8080`, reported when the two ends cannot use it), a path for path routing, `https`, a domain name on a DNS connector, and access words such as `reads` or `writes` that narrow IAM grants to read-only or write-only. The path `/api` covers itself and everything below it, `/api/*` covers everything below it, and `/orders/{id}` matches one segment. An arrow to a secret grants reading unless its label says `writes`.
 
 ## Shape data overrides
 
@@ -223,7 +223,7 @@ What has been checked:
 - A diagram built in Lucidchart's free plan with Lucid's own AWS shapes, exported as JSON and as CSV, gives identical Terraform from both files, with every shape and connector read. It confirmed that the JSON export uses the same class names as Lucid's Standard Import format (for example `ArchAmazonEC2AWS2024`) and that Lucid's AWS VPC and subnet shapes list their contents. The two files are in `tests/fixtures/lucid-export`.
 - Ten diagrams pass `terraform validate` against hashicorp/aws 6.75.0, hashicorp/google 8.12.0 and hashicorp/azurerm 5.16.0, plus `terraform fmt -check`: the three in `examples/`, a coverage diagram per cloud that uses every supported service, a diagram per cloud with no network drawn at all, and the real export. Their exact output is pinned in `tests/golden`.
 - The same diagrams also pass a full `terraform apply` against mocked cloud APIs, once with their own name prefix and once with the longest one allowed, and again with very long labels. That runs the providers' own checks on names, lengths and resource IDs.
-- Random diagrams with hostile labels, impossible options and nonsensical connectors never give a crash, an undeclared reference, a duplicate or a dependency cycle. Every shape and connector gets a decision with a reason, and drawing the same picture in another order changes nothing that the report does not mention, apart from resource names and address ranges. A small set runs with the unit tests and a larger one in CI.
+- Random diagrams with hostile labels, impossible options and nonsensical connectors never give a crash, an undeclared reference, a duplicate or a dependency cycle. Every shape and connector gets a decision with a reason, and drawing the same picture in another order changes nothing that the report does not mention, apart from names, descriptions, firewall rule priorities and address ranges. A small set runs with the unit tests and a larger one in CI.
 - The icon matcher is tested against the class names in Lucid's Standard Import documentation (AWS 2024, Azure 2021 and 2024, GCP 2021), internal names seen in Lucid's Visio exports (AWS 2017, 2019, 2021) and the names in real CSV exports.
 
 What has not been checked:

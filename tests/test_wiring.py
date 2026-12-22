@@ -1,7 +1,11 @@
 """What a drawn connector must do in the cloud, checked on the generated Terraform."""
 
+import itertools
 import re
 import unittest
+
+import drawform
+from drawform import catalog
 
 from test_shared_rules import CLOUDS, codes, convert, line, shape, terraform
 
@@ -162,6 +166,45 @@ class DnsAndEdgeTests(unittest.TestCase):
         self.assertIn("/orders/{id}", tf)
 
 
+class PortTests(unittest.TestCase):
+    def test_a_port_on_a_connector_is_used_or_mentioned(self):
+        """Every service joined to every other one, by a connector that names a port."""
+        kinds = [k for k in catalog.KINDS if k not in ("network.vpc", "network.subnet")]
+        wired = 0
+        for cloud, a, b in itertools.product(CLOUDS, kinds, kinds):
+            around = [shape("n", "vpc", "Net", cloud), shape("s", "subnet", "Sub", cloud, ["n"], public="true"), shape("t", "vm", "Target", cloud, ["n", "s"]), shape("o", "storage.object", "Files", cloud)]
+            ends = [shape(i, k, f"Shape {i}", cloud, ["n", "s"] if k in ("compute.vm", "compute.autoscaling", "compute.container_service") else []) for i, k in (("a", a), ("b", b))]
+            behind = [line(i, "o" if k == "edge.cdn" else "t") for i, k in (("a", a), ("b", b)) if k in ("edge.cdn", "edge.load_balancer")]
+            try:
+                r = convert(around + ends, [line("a", "b", ":4321"), *behind])
+            except drawform.ConversionError:
+                continue
+            decision = next(d for d in r.report.relations if d.line_id == "a>b:4321")
+            if decision.status != "applied":
+                continue
+            wired += 1
+            said, used = " ".join(f.message for f in r.report.findings), "4321" in terraform(r)
+            with self.subTest(cloud=cloud, a=a, b=b, verb=decision.verb):
+                self.assertTrue(used or "4321" in said, said)
+                self.assertFalse(used and "names port 4321, which has no effect" in said, said)
+        self.assertGreater(wired, 300)
+
+    def test_the_https_port_needs_no_warning(self):
+        r = convert([shape("f", "function", "Resize"), shape("b", "bucket", "Images")], [line("f", "b", ":443")])
+        self.assertNotIn("ignored-option", codes(r))
+        for labels in ((":443", ":4321"), (":4321", ":443")):  # The odd one is still mentioned when both are drawn.
+            r = convert([shape("f", "function", "Resize"), shape("b", "bucket", "Images")], [line("f", "b", text) for text in labels])
+            self.assertIn("ignored-option", codes(r), labels)
+
+    def test_an_arrow_drawn_twice_keeps_the_port_either_one_names(self):
+        shapes = [shape("c", "cdn", "Edge", "azure"), shape("s", "container_service", "Site", "azure")]
+        for labels in (("/api/*", ":8443"), (":8443", "/api/*"), (":9443", ":8443"), (":8443", ":9443")):
+            with self.subTest(labels=labels):
+                r = convert(shapes, [line("c", "s", text) for text in labels])
+                self.assertRegex(terraform(r), r"target_port += 8443\n")
+                self.assertEqual("port-mismatch" in codes(r), ":9443" in labels)
+
+
 class IdentityTests(unittest.TestCase):
     def test_nobody_gets_a_wildcard(self):
         shapes = {"function": "Fn", "container_service": "App", "vm": "Box"}
@@ -179,14 +222,6 @@ class IdentityTests(unittest.TestCase):
                 shapes = [shape("f", "function", "Fn", cloud), shape("b", "bucket", "Files", cloud)]
                 once, twice = (terraform(convert(shapes, [line("f", "b")] + extra)) for extra in ([], [line("f", "b", "HTTPS")]))
                 self.assertEqual(once, twice)
-
-    def test_an_arrow_drawn_twice_keeps_the_port_either_one_names(self):
-        shapes = [shape("c", "cdn", "Edge", "azure"), shape("s", "container_service", "Site", "azure")]
-        for labels in (("/api/*", ":8443"), (":8443", "/api/*"), (":9443", ":8443"), (":8443", ":9443")):
-            with self.subTest(labels=labels):
-                r = convert(shapes, [line("c", "s", text) for text in labels])
-                self.assertRegex(terraform(r), r"target_port += 8443\n")
-                self.assertEqual("port-mismatch" in codes(r), ":9443" in labels)
 
     def test_reading_never_grants_writing(self):
         for cloud, forbidden in (("aws", "s3:PutObject"), ("gcp", "roles/storage.object(User|Creator|Admin)"), ("azure", "Blob Data Contributor")):

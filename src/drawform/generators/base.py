@@ -512,6 +512,20 @@ class BaseGenerator:
         if rel.props.get("port") and int(rel.props["port"]) != port:
             self.warn("port-mismatch", f'The connector from "{self.label(src)}" to "{self.label(dst)}" says port {rel.props["port"]}, but "{self.label(dst)}" listens on {port}. Port {port} was opened', dst)
 
+    # Services that let the internet in on the port a connector names.
+    PUBLIC_PORT_KINDS: tuple[str, ...] = ("compute.vm", "edge.load_balancer")
+
+    def _check_unused_ports(self) -> None:
+        """Report a port that a wired connector names and its two ends cannot use. Managed services answer on 443, so that one needs no word."""
+        wired = {d.line_id for d in self.report.relations if d.status == "applied"}
+        for rel in self.relations:
+            port, dst = rel.props.get("port"), self.arch.get(rel.target)
+            takes = {"connects": True, "ingress": dst.kind in self.PUBLIC_PORT_KINDS}.get(
+                rel.verb, rel.verb in ("routes", "origin") and dst.kind in ("compute.vm", "compute.autoscaling", "compute.container_service"))
+            if port and port != "443" and not takes and wired.intersection(rel.line_ids):
+                hint = f'. Set shape data port={port} on "{self.label(dst)}" if its container listens there' if dst.kind == "compute.container_service" and rel.verb == "ingress" else ""
+                self.warn("ignored-option", f'The connector from "{self.label(self.arch.get(rel.source))}" to "{self.label(dst)}" names port {port}, which has no effect between these two{hint}', dst)
+
     def zone_domain(self, c: Component) -> Optional[str]:
         return c.props.get("domain") or domain_in(c.label)
 
@@ -643,6 +657,7 @@ class BaseGenerator:
                 self.unwired(rel, "one end was not generated")
                 continue
             handler(rel, self.arch.get(rel.source), self.arch.get(rel.target))
+        self._check_unused_ports()
         self.finish()
         for c in self.comps:
             if c.id not in self.skipped and not c.props.get("absorbed_by"):

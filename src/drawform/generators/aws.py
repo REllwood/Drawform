@@ -45,6 +45,7 @@ def _arm(size: str) -> bool:
 
 class AwsGenerator(BaseGenerator):
     cloud = "aws"
+    PUBLIC_PORT_KINDS = (*BaseGenerator.PUBLIC_PORT_KINDS, "compute.container_service")
     main = {
         "network.vpc": ("aws_vpc",),
         "network.subnet": ("aws_subnet",),

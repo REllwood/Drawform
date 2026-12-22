@@ -595,7 +595,8 @@ class _Builder:
             first.props.setdefault("protocol", other.props["protocol"])
         if "port" in other.props:
             ports = {first.props.get("port", other.props["port"]), other.props["port"]}
-            first.props["port"] = min(ports, key=int)
+            # Where a port has no effect, only an odd one is worth a finding, so it wins over 443.
+            first.props["port"] = min(ports, key=lambda p: (p == "443" and first.verb != "origin", int(p)))
             if len(ports) > 1 and first.verb == "origin":
                 a, b = self.components[first.source], self.components[first.target]
                 self.report.add("warning", "port-mismatch", f'Two connectors from "{a.label or a.kind}" to "{b.label or b.kind}" name different ports, so the lower one, {first.props["port"]}, is used', b.id, b.page_id)
