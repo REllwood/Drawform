@@ -585,8 +585,7 @@ class _Builder:
         label = rel.label if rel.verb == "alias" else None
         return rel.source, rel.target, rel.verb, port, label
 
-    @staticmethod
-    def _merge(first: Relation, other: Relation) -> None:
+    def _merge(self, first: Relation, other: Relation) -> None:
         first.line_ids += other.line_ids
         if first.props.get("access", "readwrite") != other.props.get("access", "readwrite"):
             first.props["access"] = "readwrite"
@@ -594,6 +593,12 @@ class _Builder:
         first.paths = [] if not first.paths or not other.paths else first.paths + [p for p in other.paths if p not in first.paths]
         if "protocol" in other.props:
             first.props.setdefault("protocol", other.props["protocol"])
+        if "port" in other.props:
+            ports = {first.props.get("port", other.props["port"]), other.props["port"]}
+            first.props["port"] = min(ports, key=int)
+            if len(ports) > 1 and first.verb == "origin":
+                a, b = self.components[first.source], self.components[first.target]
+                self.report.add("warning", "port-mismatch", f'Two connectors from "{a.label or a.kind}" to "{b.label or b.kind}" name different ports, so the lower one, {first.props["port"]}, is used', b.id, b.page_id)
 
     def _relation(self, line: Line, decision: RelationDecision) -> tuple[Optional[Relation], Optional[Finding]]:
         """What one connector means. A problem comes back as a finding, not yet reported."""

@@ -371,7 +371,7 @@ class AwsGenerator(BaseGenerator):
                 chosen.append(s)
                 azs.add(s["az"])
                 if _stem(s) not in obvious:
-                    rivals += [t for t in same_kind if t["az"] == s["az"]]
+                    rivals = same_kind
         self.placed(c, chosen, rivals)
         while len(azs) < 2:
             az = next(i for i in range(3) if i not in azs)

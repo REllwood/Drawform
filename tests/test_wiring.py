@@ -180,6 +180,14 @@ class IdentityTests(unittest.TestCase):
                 once, twice = (terraform(convert(shapes, [line("f", "b")] + extra)) for extra in ([], [line("f", "b", "HTTPS")]))
                 self.assertEqual(once, twice)
 
+    def test_an_arrow_drawn_twice_keeps_the_port_either_one_names(self):
+        shapes = [shape("c", "cdn", "Edge", "azure"), shape("s", "container_service", "Site", "azure")]
+        for labels in (("/api/*", ":8443"), (":8443", "/api/*"), (":9443", ":8443"), (":8443", ":9443")):
+            with self.subTest(labels=labels):
+                r = convert(shapes, [line("c", "s", text) for text in labels])
+                self.assertRegex(terraform(r), r"target_port += 8443\n")
+                self.assertEqual("port-mismatch" in codes(r), ":9443" in labels)
+
     def test_reading_never_grants_writing(self):
         for cloud, forbidden in (("aws", "s3:PutObject"), ("gcp", "roles/storage.object(User|Creator|Admin)"), ("azure", "Blob Data Contributor")):
             with self.subTest(cloud=cloud):

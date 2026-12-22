@@ -4,6 +4,8 @@ DRAWFORM_FUZZ=3000 tries more diagrams, and DRAWFORM_FUZZ_FIRST=5000 other ones.
 A failure names its seed, so `diagram(seed)` draws the same picture again.
 """
 
+import collections
+import copy
 import os
 import random
 import re
@@ -72,7 +74,10 @@ def diagram(seed):
                    pages=[Page("p", "One"), Page("q", "Two", 1)], shapes=shapes, lines=lines)
 
 
-BLOCK = re.compile(r'^(resource|data) "([^"]+)" "([^"]+)" \{(.*?)(?:^\}|\}$)', re.M | re.S)
+BLOCK = re.compile(r'^(resource|data) "([^"]+)" "([^"]+)" \{(?:\}|\n(.*?)^\})', re.M | re.S)
+IDENTITY = re.compile(r"^  (?:name|bucket|account_id|secret_id|repository_id|identifier|cluster_identifier|function_name)\s+= (.*)$", re.M)
+PARENT = re.compile(r"^  ((?!resource_group|network\b|subnet)\w*(?:_id|_name|_arn|_group|instance|key_ring|cluster|managed_zone)|role|member|user|zone)\s+= (.*)$", re.M)
+NOT_UNIQUE = {"random_password", "aws_iam_role_policy", "aws_kms_key"}
 REFERENCE = re.compile(r'(?<![\w."-])(data\.)?((?:aws|google|azurerm|random|archive)_[a-z0-9_]+)\.([A-Za-z_][\w-]*)')
 
 
@@ -87,8 +92,12 @@ def problems(result):
         if name.endswith(".tf"):
             folders[name.rpartition("/")[0]] = folders.get(name.rpartition("/")[0], "") + text + "\n"
     for text in folders.values():
-        uses = {}
+        uses, taken = {}, {}
         for what, kind, name, body in BLOCK.findall(text):
+            # A name may repeat below different parents, for example in two DNS zones.
+            same = (what, kind, IDENTITY.findall(body) or body, PARENT.findall(body))
+            if what == "resource" and kind not in NOT_UNIQUE and taken.setdefault(repr(same), name) != name:
+                yield f"{kind}.{name} and {taken[repr(same)]} are the same thing in the cloud"
             address = ("data." if what == "data" else "") + f"{kind}.{name}"
             if address in uses:
                 yield f"{address} is declared twice"
@@ -114,7 +123,44 @@ def problems(result):
             yield f"shape {shape.shape_id} is reported as a resource but made nothing"
 
 
+def redrawn(drawing, seed):
+    """The same picture, with everything drawn in another order."""
+    other, r = copy.deepcopy(drawing), random.Random(seed)
+    for items in (other.shapes, other.lines):
+        r.shuffle(items)
+        for i, item in enumerate(items):
+            item.order = i
+    return other
+
+
+def contents(result):
+    """What is built, without the parts that may follow drawing order: ranges, rule priorities, statement ids and the order of lists."""
+    out = collections.Counter()
+    for name, text in result.files().items():
+        for _, kind, _, body in BLOCK.findall(text) if name.endswith(".tf") else ():
+            # The first API of a target has the plain name, and a second one adds its path.
+            if not kind.startswith("azurerm_api_management_api"):
+                body = re.sub(r'^\s+(?:description|priority|Sid|availability_zone)\s.*$|"[\d.]+/\d+"', "", body, flags=re.M)
+                out[kind, " ".join(sorted(re.findall(r"[^\s,\[\]]+", body)))] += 1
+    return out
+
+
 class RandomDiagramTests(unittest.TestCase):
+    def test_drawing_order_changes_nothing_without_a_word(self):
+        for seed in range(FIRST, FIRST + COUNT, 3):
+            with self.subTest(seed=seed):
+                drawing = diagram(seed)
+                for shape in drawing.shapes:
+                    shape.text += f" {shape.id}"  # Every label is different, so a finding that names another shape reads differently.
+                try:
+                    results = [drawform.convert(d) for d in (drawing, redrawn(drawing, seed))]
+                except drawform.ConversionError:
+                    continue
+                # Ranges and zones always follow the order, and contents() leaves them out.
+                findings = [{(f.code, f.message, f.shape_id) for f in r.report.findings if f.code not in ("chosen-cidr", "chosen-zone")} for r in results]
+                if findings[0] == findings[1]:
+                    self.assertEqual(contents(results[0]), contents(results[1]))
+
     def test_every_diagram_gives_sound_terraform_or_a_clear_refusal(self):
         converted = 0
         for seed in range(FIRST, FIRST + COUNT):

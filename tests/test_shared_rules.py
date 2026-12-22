@@ -152,6 +152,10 @@ class ChoiceTests(unittest.TestCase):
         self.assertNotIn("placed-in-subnet", codes(r))
         self.assertRegex(terraform(r), r"subnet_ids += \[aws_subnet.data_a.id, aws_subnet.data_b.id\]")
 
+    def test_a_load_balancer_that_uses_two_zones_of_three(self):
+        r = convert([shape("n", "vpc", "Net"), *(shape(z, "subnet", f"Public {z}", inside=["n"], zone=z) for z in "abc"), shape("lb", "load_balancer", "Front", inside=["n"], public="true")])
+        self.assertRegex(self.message(r, "placed-in-subnet"), '"Front".*"Public a" and "Public b"')
+
     def test_a_shape_inside_two_boxes_of_one_kind(self):
         for cloud in CLOUDS:
             for kind in ("subnet", "security_group", "autoscaling"):
